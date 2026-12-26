@@ -151,16 +151,16 @@ Users can see
 
 ## 🏛 Government Mobility Portal
 
-A separate administrator portal provides planners with anonymized mobility analytics.
+A separate web portal gives planners anonymous mobility analytics for Tamil Nadu, live from the Realtime Database.
 
-Includes
+- **Traffic map**: traffic density across 20 cities. Hover a city for trips, congestion, average speed and population movement; click it to zoom in to a 1 km heatmap
+- **Filters** on every page: morning, afternoon, evening, night, weekday, weekend and any date range
+- Origin–destination flows, shown as a table and never as routes
+- Peak hours, mode share and daily trend
+- Public transport demand and planning recommendations
+- Public advisories, sent to every citizen's app
 
-- Trip heatmaps
-- Origin-Destination analysis
-- Peak hour analysis
-- Transport mode distribution
-- Mobility demand trends
-- Infrastructure planning insights
+Congestion compares each road trip with the clear-road speed (85th percentile) of trips by the same mode and of similar length.
 
 No personally identifiable information is visible.
 
@@ -189,6 +189,10 @@ lib/
 │   ├── milestones
 │   ├── reminders
 │   ├── transparency
+│   ├── fuel
+│   ├── places
+│   ├── reports
+│   ├── alerts
 │   ├── settings
 │   └── government
 ```
@@ -242,10 +246,6 @@ Presentation
 
 - flutter_foreground_task
 
-## Navigation
-
-- go_router
-
 ## Local Storage
 
 - JSON Storage
@@ -270,7 +270,41 @@ flutter run
 ## Run Government Portal
 
 ```bash
-flutter run -t lib/admin_main.dart
+flutter run -d chrome -t lib/admin_main.dart
+```
+
+Until Firebase is set up for web, the portal says so and offers sample data to explore. Sample data is always labelled.
+
+## Check your changes
+
+```bash
+flutter analyze
+flutter test
+```
+
+## Build a release
+
+Citizen app:
+
+```bash
+flutter build appbundle
+```
+
+For the Play Store, first create `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it, release builds use the debug key and only suit testing. The file is ignored by git.
+
+Government portal:
+
+```bash
+flutter build web -t lib/admin_main.dart
+firebase deploy --only hosting
+```
+
+## Map tiles
+
+Maps use OpenStreetMap's public tile server, which is meant for light use. For a public launch, choose a tile provider and add this to the run and build commands:
+
+```bash
+--dart-define=YATHRI_TILE_URL="https://tiles.example.com/{z}/{x}/{y}.png"
 ```
 
 ---
@@ -286,7 +320,7 @@ dart pub global activate flutterfire_cli
 2. Configure Firebase
 
 ```bash
-flutterfire configure
+flutterfire configure --platforms=android,web
 ```
 
 This generates
@@ -295,27 +329,37 @@ This generates
 lib/firebase_options.dart
 ```
 
+The portal needs the web entry.
+
 3. Enable
 
 - Anonymous Authentication
 - Email & Password Authentication
 - Firebase Realtime Database
 
-4. Deploy
+4. Deploy the security rules
 
+```bash
+firebase deploy --only database
 ```
-database.rules.json
-```
+
+The rules accept only rounded, anonymous summaries. App builds older than these rules cannot share trips until they are updated.
 
 5. Create an administrator account
 
-Assign
+Add the officer under **Authentication > Users** in the Firebase console, then give the account access:
 
-```
-admin = true
+```bash
+cd tool/admin
+npm install
+GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json node set-admin.mjs officer@example.gov.in
 ```
 
-using Firebase Admin SDK.
+In Windows PowerShell, set the variable first: `$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"`. Add `--remove` to take access away. Never commit the service account key.
+
+6. Partner offers (optional)
+
+The Rewards tab lists offers found at `offers/{id}`, each with `title`, `partner` and `level` (the level needed to use it). Add them in the Firebase console.
 
 ---
 
@@ -325,14 +369,18 @@ using Firebase Admin SDK.
 
 - Exact route
 - GPS coordinates
-- Travel history
-- User corrections
+- Names given to places
+- Vehicle details
+
+These are also left out of Android's backup.
 
 ## Stored in user's cloud account
 
-- Zone level trips
-- Distance
-- Duration
+A private copy of each trip that only its owner can read:
+
+- Origin and destination zone (about 1 km)
+- Start and end time
+- Distance, speed and cost
 - Transport mode
 
 ## Shared with Government (Only with Consent)
@@ -340,9 +388,9 @@ using Firebase Admin SDK.
 - Origin zone
 - Destination zone
 - Mode
-- Rounded distance
-- Rounded duration
-- Hour bucket
+- Distance, rounded to 0.5 km
+- Duration, rounded to 5 minutes
+- Date and hour of travel
 
 Never shared
 
@@ -353,7 +401,9 @@ Never shared
 - Exact coordinates
 - Route
 
-The Government Portal hides any analytics group with fewer than **5 trips** to preserve anonymity.
+The Government Portal hides any analytics group with fewer than **5 trips** to preserve anonymity. Each summary is stored under a random ID, so summaries cannot be linked to a person or to each other.
+
+To draw maps and name places, the app contacts OpenStreetMap and the phone's own map service, which see the neighbourhood being looked up.
 
 ---
 
