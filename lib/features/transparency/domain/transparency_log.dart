@@ -6,9 +6,6 @@ enum TransparencyKind {
 
   /// Data intentionally kept on the phone.
   keptOnDevice,
-
-  /// Private backup to the user's own cloud account.
-  syncedToAccount,
 }
 
 @immutable

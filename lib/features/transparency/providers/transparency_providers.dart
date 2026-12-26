@@ -9,6 +9,7 @@ import '../../reminders/providers/commute_providers.dart';
 import '../../rewards/providers/goals_providers.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../../trips/providers/mode_providers.dart';
+import '../../trips/providers/tracking_providers.dart';
 import '../../trips/providers/trip_providers.dart';
 import '../../government/data/gov_trip_uploader.dart';
 import '../../government/services/government_sharing_service.dart';
@@ -34,6 +35,7 @@ final privacyDataServiceProvider = Provider((ref) => PrivacyDataService(
       goals: ref.watch(goalsRepositoryProvider),
       commute: ref.watch(commuteStoreProvider),
       modeFeedback: ref.watch(modeFeedbackStoreProvider),
+      discardCurrentTrip: ref.watch(trackingServiceProvider).discardTrip,
     ));
 
 /// What is stored on the phone, in plain numbers.

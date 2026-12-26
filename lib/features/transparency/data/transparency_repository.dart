@@ -6,7 +6,11 @@ import '../domain/transparency_log.dart';
 
 class TransparencyRepository {
   static const _key = 'transparency_logs_v1';
-  static const _maxEntries = 300;
+
+  /// Uploads are what people come to check, so they are kept for years. The
+  /// notes about trips that stayed on the phone are only a reminder.
+  static const _maxUploads = 3000;
+  static const _maxNotes = 100;
 
   Future<List<TransparencyLog>> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -22,7 +26,10 @@ class TransparencyRepository {
 
   Future<List<TransparencyLog>> add(TransparencyLog log) async {
     final current = await load();
-    final next = [log, ...current].take(_maxEntries).toList();
+    final all = [log, ...current];
+    bool upload(TransparencyLog l) => l.kind == TransparencyKind.sharedAnonymous;
+    final next = [...all.where(upload).take(_maxUploads), ...all.where((l) => !upload(l)).take(_maxNotes)]
+      ..sort((a, b) => b.time.compareTo(a.time));
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, jsonEncode(next.map((l) => l.toJson()).toList()));
     return next;

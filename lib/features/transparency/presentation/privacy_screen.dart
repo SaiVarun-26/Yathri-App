@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/soft_card.dart';
 import '../../auth/providers/auth_providers.dart';
@@ -13,6 +14,7 @@ import '../../places/providers/places_providers.dart';
 import '../../rewards/providers/goals_providers.dart';
 import '../../settings/data/settings_repository.dart';
 import '../../settings/providers/settings_providers.dart';
+import '../../trips/presentation/widgets/status_card.dart';
 import '../../trips/providers/tracking_providers.dart';
 import '../../trips/providers/trip_providers.dart';
 import '../domain/transparency_log.dart';
@@ -50,10 +52,18 @@ class PrivacyScreen extends ConsumerWidget {
                 value: tracking.serviceRunning,
                 title: const Text('Automatic trip detection'),
                 subtitle: const Text('Runs in the background, even when the screen is off.'),
-                onChanged: (v) {
+                onChanged: (v) async {
                   HapticFeedback.selectionClick();
                   final n = ref.read(trackingProvider.notifier);
-                  v ? n.enable() : n.disable();
+                  if (!v) return n.disable();
+                  final messenger = ScaffoldMessenger.of(context);
+                  final service = ref.read(trackingServiceProvider);
+                  final fix = TrackingProblem.of(await n.enable(), service);
+                  if (fix == null) return;
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(fix.message),
+                    action: fix.open == null ? null : SnackBarAction(label: fix.button, onPressed: () => fix.open!()),
+                  ));
                 },
               ),
               const Divider(height: 1),
@@ -182,9 +192,10 @@ class _StoredCard extends ConsumerWidget {
         const SizedBox(height: 8),
         Text(
           backedUp
-              ? 'Your private Yathri account keeps a copy of each trip without its route: start and end area, times, '
-                  'mode, distance and cost. Only this phone can read it, so it cannot be moved to a new phone or '
-                  'recovered after the app is removed.'
+              ? 'Your private Yathri account keeps a copy of each trip without its route: start and end area, start '
+                  'and end time, mode, distance, time spent moving, top speed and cost. It is stored under a random '
+                  'account number. Other people and the Government dashboard cannot open it. It cannot be moved to a '
+                  'new phone, or recovered after the app is removed.'
               : 'Cloud backup is off, so everything else about your trips is on this phone only as well.',
           style: theme.textTheme.bodySmall,
         ),
@@ -244,18 +255,28 @@ class _Ledger extends StatelessWidget {
   }
 }
 
-class _UploadHistory extends StatelessWidget {
+/// Every summary the Government has been sent, newest first.
+class _UploadHistory extends StatefulWidget {
   const _UploadHistory({required this.uploads, required this.sharing});
   final List<TransparencyLog> uploads;
   final bool sharing;
 
   @override
+  State<_UploadHistory> createState() => _UploadHistoryState();
+}
+
+class _UploadHistoryState extends State<_UploadHistory> {
+  static const _step = 10;
+  int _shown = _step;
+
+  @override
   Widget build(BuildContext context) {
+    final uploads = widget.uploads;
     final theme = Theme.of(context);
     if (uploads.isEmpty) {
       return SoftCard(
         child: Text(
-          sharing
+          widget.sharing
               ? 'Sharing is on. Your next finished trip will be shared and listed here.'
               : 'Nothing has been shared. Sharing is off.',
           style: theme.textTheme.bodyMedium,
@@ -266,11 +287,11 @@ class _UploadHistory extends StatelessWidget {
     return SoftCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: StatTile(value: '${uploads.length}', label: 'Summaries shared')),
+          Expanded(child: StatTile(value: Fmt.count(uploads.length), label: 'Summaries shared')),
           Expanded(child: StatTile(value: fmt.format(uploads.first.time), label: 'Last upload')),
         ]),
         const Divider(height: 28),
-        for (final u in uploads.take(10))
+        for (final u in uploads.take(_shown))
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -283,6 +304,11 @@ class _UploadHistory extends StatelessWidget {
                 ]),
               ),
             ]),
+          ),
+        if (uploads.length > _shown)
+          TextButton(
+            onPressed: () => setState(() => _shown += _step * 3),
+            child: Text('Show older (${Fmt.count(uploads.length - _shown)} more)'),
           ),
       ]),
     );
@@ -340,6 +366,7 @@ class _DataActionsState extends ConsumerState<_DataActions> {
     final messenger = ScaffoldMessenger.of(context);
     final service = ref.read(privacyDataServiceProvider);
     final settings = ref.read(settingsProvider.notifier);
+    ref.read(tripsProvider.notifier).forget([for (final t in ref.read(tripListProvider)) t.id]);
     setState(() => _busy = true);
     try {
       await service.deleteAll();

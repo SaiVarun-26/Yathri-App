@@ -22,6 +22,7 @@ class PrivacyDataService {
     required this._goals,
     required this._commute,
     required this._modeFeedback,
+    required this._discardCurrentTrip,
   });
 
   final TripRepository _trips;
@@ -31,10 +32,12 @@ class PrivacyDataService {
   final GoalsRepository _goals;
   final CommuteSnapshotStore _commute;
   final ModeFeedbackStore _modeFeedback;
+  final Future<void> Function() _discardCurrentTrip;
 
   /// Writes everything the app holds about the user to one JSON file and
   /// returns it, ready to share or save.
   Future<File> exportAll() async {
+    await _clearExports();
     final trips = await _trips.loadAll();
     final logs = await _transparency.load();
     final places = await _places.load();
@@ -73,18 +76,32 @@ class PrivacyDataService {
     );
   }
 
-  /// Erases trips (device and cloud backup), the activity log, place names,
-  /// vehicle details, goals and reminder data.
+  /// Erases trips (device and cloud backup), the trip being recorded, the
+  /// activity log, place names, vehicle details, goals, reminder data and any
+  /// exported copies left on the phone.
   ///
   /// Anonymous summaries already sent to the Government carry no identifier,
   /// so they cannot be traced back to this user and cannot be removed.
   Future<void> deleteAll() async {
+    await _discardCurrentTrip();
     await _trips.deleteAll();
+    await _clearExports();
     await _transparency.clear();
     await _places.clear();
     await _fuel.clear();
     await _goals.clear();
     await _commute.clear();
     await _modeFeedback.clear();
+  }
+
+  /// Exported data and report pictures, and the copies the share sheet made of
+  /// them. An export holds every route, so it must not be left lying around.
+  Future<void> _clearExports() async {
+    final dir = await getTemporaryDirectory();
+    if (!await dir.exists()) return;
+    await for (final entity in dir.list()) {
+      final name = entity.path.split(RegExp(r'[/\\]')).last;
+      if (name.startsWith('yathri-') || name == 'share_plus') await entity.delete(recursive: true);
+    }
   }
 }
