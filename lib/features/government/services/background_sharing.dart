@@ -24,6 +24,18 @@ import '../domain/anonymous_trip_summary.dart';
 /// the inbox marked as shared, and the app writes the transparency log entry
 /// when it collects it.
 class BackgroundSharing {
+  BackgroundSharing({this._connect = _firebase});
+
+  /// Gives the uploader, or null when nothing can be sent from here.
+  final Future<GovTripUploader?> Function() _connect;
+
+  static Future<GovTripUploader?> _firebase() async {
+    if (!await FirebaseBootstrap.init()) return null; // not configured
+    // The first anonymous sign-in happens in the app, with the user present.
+    if (FirebaseAuth.instance.currentUser == null) return null;
+    return FirebaseGovTripUploader(FirebaseDatabase.instance);
+  }
+
   /// How long the app gets to collect a finished trip before the service
   /// takes over.
   static const grace = Duration(seconds: 30);
@@ -54,9 +66,8 @@ class BackgroundSharing {
       final eligible = waiting.where((t) => !t.shared && t.startMs >= since).toList();
       if (eligible.isEmpty) return true;
 
-      if (!await FirebaseBootstrap.init()) return true; // not configured
-      // The first anonymous sign-in happens in the app, with the user present.
-      if (FirebaseAuth.instance.currentUser == null) return true;
+      final uploader = await _connect();
+      if (uploader == null) return true;
 
       final vehicle = await FuelRepository().load();
       final refiner = ModeRefiner(
@@ -65,7 +76,6 @@ class BackgroundSharing {
             ? ModeContext(ownsBike: vehicle.vehicleType.hasBike, ownsCar: vehicle.vehicleType.hasCar)
             : ModeContext.unknown,
       );
-      final uploader = FirebaseGovTripUploader(FirebaseDatabase.instance);
 
       var allSent = true;
       for (final dto in eligible) {

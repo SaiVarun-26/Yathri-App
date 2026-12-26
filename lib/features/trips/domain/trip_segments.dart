@@ -77,6 +77,19 @@ abstract final class TripSegments {
         merged.add(s);
       }
     }
-    return merged;
+
+    // Measured fix to fix, this never quite equals the trip's own distance.
+    // Spread the difference, so the timeline adds up to the figure above it.
+    final total = merged.fold(0.0, (a, s) => a + s.distanceMeters);
+    if (total <= 0) return merged;
+    return [
+      for (final s in merged)
+        TripSegment(
+          start: s.start,
+          end: s.end,
+          distanceMeters: s.distanceMeters * trip.distanceMeters / total,
+          isStop: s.isStop,
+        ),
+    ];
   }
 }

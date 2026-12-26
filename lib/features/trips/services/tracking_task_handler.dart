@@ -25,6 +25,9 @@ abstract final class TrackingMessage {
 
   /// UI → service: please re-send the current state.
   static const snapshot = 'snapshot';
+
+  /// UI → service: the user has erased their data, so forget the current trip.
+  static const discard = 'discard';
 }
 
 /// Entry point for the foreground service. Must be top-level.
@@ -53,6 +56,16 @@ class TrackingTaskHandler extends TaskHandler {
   TrackPoint? _lastPoint;
   final List<Future<void>> _writes = [];
 
+  /// How far this phone's clock is ahead of GPS time. Fixes carry GPS time, so
+  /// on a phone whose clock is minutes out every trip would otherwise look
+  /// finished, or never finish.
+  Duration _clockAhead = Duration.zero;
+
+  // The trip being recorded, kept on disk in case Android stops the service.
+  final List<TrackPoint> _unsaved = [];
+  Future<void> _log = Future.value();
+  bool _restoring = false;
+
   // Late-for-your-usual-trip alert.
   final _commuteStore = CommuteSnapshotStore();
   final _commuteNotifier = CommuteNotifier();
@@ -74,19 +87,59 @@ class TrackingTaskHandler extends TaskHandler {
       onPhaseChanged: _onPhase,
       onTripCompleted: _onTrip,
     );
+    await _resumeTrip(); // before any new fix can arrive
     await _sharing.recover();
     await _commuteNotifier.init();
     _alerted = await _commuteStore.loadAlerted();
     _gpsEnabled = await _safeGpsEnabled();
     _gpsStatus = Geolocator.getServiceStatusStream().listen(_onGpsStatus, onError: (_) {});
     _send({TrackingMessage.type: TrackingMessage.gps, 'enabled': _gpsEnabled});
-    if (_gpsEnabled) _listen(dense: false);
+    if (_gpsEnabled) _listen(dense: _engine.phase != TrackingPhase.waiting);
+  }
+
+  /// Carries on with a trip that was cut off when the service was stopped.
+  Future<void> _resumeTrip() async {
+    _restoring = true;
+    try {
+      final fixes = await ActiveTripLog.read();
+      if (fixes.isEmpty) return;
+      _engine.restore(fixes, DateTime.now());
+      _lastPoint = fixes.last;
+    } catch (e) {
+      debugPrint('Could not resume the last trip: $e');
+    } finally {
+      _restoring = false;
+      if (_engine.phase == TrackingPhase.waiting) {
+        _clearLog();
+      } else {
+        _announce(_engine.phase);
+      }
+    }
+  }
+
+  /// Adds the newest fixes to the copy on disk.
+  void _saveProgress() {
+    if (_unsaved.isEmpty) return;
+    final fixes = List.of(_unsaved);
+    _unsaved.clear();
+    _log = _log.then((_) => ActiveTripLog.add(fixes)).catchError((Object e) {
+      debugPrint('Could not save trip progress: $e');
+    });
+  }
+
+  /// The trip is over. Its copy goes only once the finished trip is stored.
+  void _clearLog() {
+    _unsaved.clear();
+    _log = _log.then((_) => Future.wait(List.of(_writes))).then((_) => ActiveTripLog.clear()).catchError((Object e) {
+      debugPrint('Could not clear trip progress: $e');
+    });
   }
 
   @override
   void onRepeatEvent(DateTime timestamp) {
     // Fixes stop arriving when the user is stationary, so time out on a timer.
-    _engine.tick(DateTime.now());
+    _engine.tick(DateTime.now().subtract(_clockAhead));
+    _saveProgress();
     unawaited(_checkLate());
     unawaited(_shareWaiting());
     // Self-heal: the location stream may have died (signal loss, OEM kill).
@@ -98,6 +151,8 @@ class TrackingTaskHandler extends TaskHandler {
     if (data == TrackingMessage.snapshot) {
       _send({TrackingMessage.type: TrackingMessage.gps, 'enabled': _gpsEnabled});
       _send({TrackingMessage.type: TrackingMessage.phase, 'phase': _engine.phase.name});
+    } else if (data == TrackingMessage.discard) {
+      _engine.discard();
     }
   }
 
@@ -109,6 +164,7 @@ class TrackingTaskHandler extends TaskHandler {
     await _gpsStatus?.cancel();
     _engine.flush();
     await Future.wait(List.of(_writes));
+    await _log;
   }
 
   /// Shares finished trips the app has not collected. Offline or refused
@@ -230,12 +286,14 @@ class TrackingTaskHandler extends TaskHandler {
       return;
     }
     _lastPoint = point;
+    _clockAhead = DateTime.now().difference(point.time);
 
     // Accuracy filtering and unrealistic-jump rejection happen in the engine.
     _engine.ingest(point);
 
     if (_engine.phase != TrackingPhase.waiting) {
       _lastActiveAt = DateTime.now();
+      if (_unsaved.isEmpty || !identical(_unsaved.last, point)) _unsaved.add(point);
       _send({
         TrackingMessage.type: TrackingMessage.point,
         'lat': point.lat,
@@ -249,7 +307,20 @@ class TrackingTaskHandler extends TaskHandler {
   }
 
   void _onPhase(TrackingPhase phase) {
+    if (_restoring) return;
+    switch (phase) {
+      case TrackingPhase.waiting:
+        _clearLog();
+      case TrackingPhase.detecting:
+        _unsaved.addAll(_engine.currentRoute);
+      case TrackingPhase.travelling:
+        break;
+    }
     _listen(dense: phase != TrackingPhase.waiting);
+    _announce(phase);
+  }
+
+  void _announce(TrackingPhase phase) {
     _send({TrackingMessage.type: TrackingMessage.phase, 'phase': phase.name});
     FlutterForegroundTask.updateService(
       notificationTitle: 'Yathri',

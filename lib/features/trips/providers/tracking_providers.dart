@@ -147,6 +147,10 @@ class TrackingNotifier extends Notifier<TrackingState> {
     final service = ref.read(trackingServiceProvider);
     final perm = await service.requestPermissions();
     state = state.copyWith(permission: perm);
+    if (perm == TrackingPermissionResult.locationServicesOff) {
+      // Remembered, so detection starts by itself once location is on.
+      await ref.read(settingsProvider.notifier).setTracking(true);
+    }
     if (perm != TrackingPermissionResult.granted) return perm;
     final ok = await service.start();
     state = state.copyWith(serviceRunning: ok);

@@ -129,7 +129,21 @@ class TrackingService {
 
   /// Asks a running service to re-send its current phase (after an app restart).
   void requestSnapshot() => FlutterForegroundTask.sendDataToTask(TrackingMessage.snapshot);
-  Future<void> openLocationSettings() => Geolocator.openAppSettings();
+
+  /// The user has erased their data: drop the trip being recorded as well.
+  Future<void> discardTrip() async {
+    try {
+      if (await isRunning) FlutterForegroundTask.sendDataToTask(TrackingMessage.discard);
+    } catch (e) {
+      debugPrint('Could not reach the tracking service: $e');
+    }
+  }
+
+  /// Yathri's own page in the phone's settings, for a blocked permission.
+  Future<void> openAppSettings() => Geolocator.openAppSettings();
+
+  /// The phone's location switch.
+  Future<void> openLocationSettings() => Geolocator.openLocationSettings();
 
   void dispose() {
     FlutterForegroundTask.removeTaskDataCallback(_onData);

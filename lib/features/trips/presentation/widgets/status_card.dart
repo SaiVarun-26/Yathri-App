@@ -204,6 +204,26 @@ class _TravellingState extends State<_Travelling> {
   }
 }
 
+/// Why detection could not start, and what the user can do about it.
+class TrackingProblem {
+  const TrackingProblem._(this.message, this.button, [this.open]);
+  final String message;
+  final String button;
+
+  /// Opens the setting that needs changing. Null when asking again is enough.
+  final Future<void> Function()? open;
+
+  static TrackingProblem? of(TrackingPermissionResult? result, TrackingService service) => switch (result) {
+        null || TrackingPermissionResult.granted => null,
+        TrackingPermissionResult.denied =>
+          const TrackingProblem._('Yathri needs location access to notice your trips.', 'Turn on detection'),
+        TrackingPermissionResult.deniedForever => TrackingProblem._(
+            'Location permission is blocked. Allow it in the app\'s settings.', 'Open settings', service.openAppSettings),
+        TrackingPermissionResult.locationServicesOff => TrackingProblem._(
+            'Your phone\'s location is off. Turn it on to detect trips.', 'Turn on location', service.openLocationSettings),
+      };
+}
+
 class _Off extends ConsumerWidget {
   const _Off({required this.tracking});
   final TrackingState tracking;
@@ -211,14 +231,7 @@ class _Off extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final perm = tracking.permission;
-    final message = switch (perm) {
-      TrackingPermissionResult.deniedForever =>
-        'Location permission is blocked. Open app settings to allow it.',
-      TrackingPermissionResult.denied => 'Yathri needs location access to notice your trips.',
-      TrackingPermissionResult.locationServicesOff => 'Turn on location services to start detecting trips.',
-      _ => 'Turn on detection and your trips will appear here by themselves.',
-    };
+    final problem = TrackingProblem.of(tracking.permission, ref.watch(trackingServiceProvider));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -228,7 +241,8 @@ class _Off extends ConsumerWidget {
           Expanded(child: Text('Trip detection is off', style: theme.textTheme.titleLarge)),
         ]),
         const SizedBox(height: 10),
-        Text(message, style: theme.textTheme.bodySmall),
+        Text(problem?.message ?? 'Turn on detection and your trips will appear here by themselves.',
+            style: theme.textTheme.bodySmall),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -236,14 +250,11 @@ class _Off extends ConsumerWidget {
             onPressed: () async {
               HapticFeedback.selectionClick();
               // This card is replaced once tracking starts; resolve before awaiting.
-              final notifier = ref.read(trackingProvider.notifier);
               final service = ref.read(trackingServiceProvider);
-              final result = await notifier.enable();
-              if (result == TrackingPermissionResult.deniedForever) {
-                await service.openLocationSettings();
-              }
+              final result = await ref.read(trackingProvider.notifier).enable();
+              await TrackingProblem.of(result, service)?.open?.call();
             },
-            child: Text(perm == TrackingPermissionResult.deniedForever ? 'Open settings' : 'Turn on detection'),
+            child: Text(problem?.button ?? 'Turn on detection'),
           ),
         ),
       ],
