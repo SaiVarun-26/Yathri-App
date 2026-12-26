@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../trips/domain/trip.dart';
 import '../../trips/domain/zone.dart';
+import 'commute_alert.dart';
 
 enum ReminderKind { upcoming, runningLate, missed }
 
@@ -112,10 +113,10 @@ abstract final class SmartReminderEngine {
       final place = nameOf?.call(p.destination);
       final to = place == null ? '' : ' for $place';
       final delta = nowMin - p.medianMinuteOfDay;
-      if (delta >= -60 && delta < 0) {
+      if (delta >= -60 && delta < LateCommuteChecker.lateFrom) {
         reminders.add(SmartReminder(ReminderKind.upcoming, 'You usually leave$to around ${p.timeLabel}',
             'Based on ${p.occurrences} similar days recently.'));
-      } else if (delta >= 0 && delta <= 30) {
+      } else if (delta >= LateCommuteChecker.lateFrom && delta <= LateCommuteChecker.lateUntil) {
         reminders.add(SmartReminder(ReminderKind.runningLate, 'You may be running late',
             'Your usual ${p.timeLabel} trip${place == null ? '' : ' to $place'} has not started yet.'));
       } else if (delta > 90 && delta <= 300) {

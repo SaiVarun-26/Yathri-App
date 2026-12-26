@@ -142,7 +142,7 @@ class HomeSummary {
             ),
       trafficToday: TrafficAnalyzer.stuckTime(todayTrips),
       longestTripToday: longest,
-      mostVisitedPlace: visits.isEmpty ? null : visits.first.name,
+      mostVisitedPlace: visits.isEmpty || visits.first.visits < 2 ? null : visits.first.name,
       ecoScoreToday: EcoScore.of(todayTrips),
       moneyThisMonth: FuelCalculator.totalCost(monthTrips, profile),
       streakDays: streakDays,

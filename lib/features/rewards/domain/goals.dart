@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../../analytics/domain/eco_score.dart';
 import '../../analytics/domain/period_stats.dart';
 import '../../fuel/domain/fuel_profile.dart';
@@ -102,10 +103,10 @@ abstract final class GoalsEngine {
       if (goals.fuelBudgetPerMonth > 0)
         GoalProgress(
           kind: GoalKind.fuel,
-          title: 'Keep fuel under ₹${goals.fuelBudgetPerMonth.round()} this month',
+          title: 'Keep fuel under ${Fmt.rupees(goals.fuelBudgetPerMonth)} this month',
           detail: fuel <= goals.fuelBudgetPerMonth
-              ? '₹${fuel.round()} spent, ₹${(goals.fuelBudgetPerMonth - fuel).round()} left'
-              : '₹${(fuel - goals.fuelBudgetPerMonth).round()} over budget',
+              ? '${Fmt.rupees(fuel)} spent, ${Fmt.rupees(goals.fuelBudgetPerMonth - fuel)} left'
+              : '${Fmt.rupees(fuel - goals.fuelBudgetPerMonth)} over budget',
           fraction: (fuel / goals.fuelBudgetPerMonth).clamp(0.0, 1.0),
           achieved: fuel <= goals.fuelBudgetPerMonth,
           warning: fuel > goals.fuelBudgetPerMonth,

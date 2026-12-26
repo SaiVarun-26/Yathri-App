@@ -83,12 +83,22 @@ class PlaceNamer {
   final Map<String, String> inferred;
 
   String name(Zone zone) =>
-      book.labels[zone.id] ?? inferred[zone.id] ?? book.geocoded[zone.id] ?? unnamed;
+      book.labels[zone.id] ?? _guess(zone) ?? book.geocoded[zone.id] ?? unnamed;
 
-  bool isHome(Zone zone) => name(zone) == PlaceInference.home;
+  /// "Home" or "Work / College" from the routine, unless the user has given
+  /// that name to another place.
+  String? _guess(Zone zone) {
+    final guess = inferred[zone.id];
+    return guess == null || book.labels.containsValue(guess) ? null : guess;
+  }
+
+  /// The place the user calls Home or, failing that, the one their routine
+  /// points to, whatever they have named it.
+  bool isHome(Zone zone) =>
+      (book.labels.containsValue(PlaceInference.home) ? book.labels : inferred)[zone.id] == PlaceInference.home;
 
   bool hasUserLabel(Zone zone) => book.labels.containsKey(zone.id);
 
   /// What we would call it if the user has not named it.
-  String? suggestion(Zone zone) => inferred[zone.id] ?? book.geocoded[zone.id];
+  String? suggestion(Zone zone) => _guess(zone) ?? book.geocoded[zone.id];
 }

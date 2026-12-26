@@ -88,10 +88,10 @@ abstract final class TravelReportBuilder {
     final mode = stats.dominantMode;
 
     final highlights = <String>[
-      if (stats.tripCount > 0) 'You travelled ${stats.distanceKm.round()} km.',
+      if (stats.tripCount > 0) 'You travelled ${stats.distanceKm < 10 ? Fmt.km(stats.distanceKm) : '${Fmt.count(stats.distanceKm.round())} km'}.',
       if (stats.tripCount > 0) 'You spent ${Fmt.durationLong(stats.duration)} on the move.',
       if (topPlace != null) 'You visited ${topPlace.name} ${topPlace.visits} times.',
-      if (fuel >= 50) 'You spent about ₹${fuel.round()} on fuel.',
+      if (fuel >= 50) 'You spent about ${Fmt.rupees(fuel)} on fuel.',
       if (stats.co2SavedKg >= 0.5) 'You saved ${stats.co2SavedKg.round()} kg of CO₂.',
       if (mode != null && stats.tripCount >= 3) '${mode.label} was your most used way to travel.',
       if (longest >= 10) 'Your longest trip was ${longest.round()} km.',

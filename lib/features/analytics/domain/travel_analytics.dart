@@ -221,10 +221,12 @@ class TravelAnalytics {
   }
 
   /// How much cheaper the trips were than driving every one by car, in rupees.
+  /// Trips whose mode is unknown are left out.
   static double savedVersusCar(List<Trip> trips, FuelProfile profile) {
     var carCost = 0.0;
     var actual = 0.0;
     for (final t in trips) {
+      if (t.mode == TransportMode.unknown) continue;
       carCost += priceFor(TransportMode.car, t.distanceKm, profile);
       actual += FuelCalculator.tripCost(t, profile);
     }
@@ -464,7 +466,7 @@ class TravelAnalytics {
   /// "by car", "on foot": how a mode reads in a sentence.
   static String _howPhrase(TransportMode m) => switch (m) {
     TransportMode.walking => 'on foot',
-    TransportMode.running => 'runs',
+    TransportMode.running => 'by running',
     TransportMode.cycling => 'by cycle',
     TransportMode.bike => 'by bike or scooter',
     TransportMode.auto => 'by auto',

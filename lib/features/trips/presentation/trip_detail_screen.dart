@@ -37,7 +37,8 @@ class TripDetailScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final route = trip.route.map((p) => LatLng(p.lat, p.lng)).toList();
     final segments = TripSegments.of(trip);
-    final cost = FuelCalculator.tripCost(trip, ref.watch(fuelProfileValueProvider));
+    final profile = ref.watch(fuelProfileValueProvider);
+    final cost = FuelCalculator.tripCost(trip, profile);
     final points = RewardsEngine.pointsForTrip(trip);
     final screen = MediaQuery.sizeOf(context);
     // Centre the page on tablets; leave room for it in landscape.
@@ -113,7 +114,7 @@ class TripDetailScreen extends ConsumerWidget {
                     Expanded(child: StatTile(value: Fmt.duration(trip.duration), label: 'Duration')),
                     Expanded(
                         child: StatTile(
-                            value: cost < 1 ? 'Free' : Fmt.rupees(cost),
+                            value: trip.mode == TransportMode.unknown ? '–' : cost < 1 ? 'Free' : Fmt.rupees(cost),
                             label: 'Cost estimate',
                             accent: AppColors.terracotta)),
                   ]),
@@ -156,7 +157,7 @@ class TripDetailScreen extends ConsumerWidget {
                 ]),
               ),
               const SectionHeader('Trip summary card'),
-              MilestoneCardView(card: MilestoneGenerator.forTrip(trip)),
+              MilestoneCardView(card: MilestoneGenerator.forTrip(trip, profile)),
               const SizedBox(height: 28),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),

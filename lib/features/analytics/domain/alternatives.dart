@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/trip.dart';
+import '../../trips/domain/zone.dart';
 
 /// "You could take the bus instead of the car and save about ₹520 a month."
 @immutable
@@ -26,6 +27,10 @@ abstract final class Alternatives {
   static const _busKmh = 18.0;
   static const _carKmh = 28.0;
   static const _metroKmh = 32.0;
+
+  /// Within Chennai, the only city in Tamil Nadu with a metro.
+  static bool _nearMetro(Zone z) =>
+      z.centerLat > 12.95 && z.centerLat < 13.2 && z.centerLng > 80.09 && z.centerLng < 80.33;
 
   /// The best swaps for a month of trips, biggest saving first. [costOf]
   /// prices each trip as the traveller actually paid for it.
@@ -53,8 +58,14 @@ abstract final class Alternatives {
       ));
     }
 
-    // Where a metro corridor is plausible (longer car trips), suggest it too.
-    final longCar = trips.where((t) => t.mode == TransportMode.car && t.distanceKm >= 8).toList();
+    // Longer car trips that start and end near the metro.
+    final longCar = trips
+        .where((t) =>
+            t.mode == TransportMode.car &&
+            t.distanceKm >= 8 &&
+            _nearMetro(t.originZone) &&
+            _nearMetro(t.destinationZone))
+        .toList();
     if (longCar.length >= 3) {
       var saving = 0.0;
       var extra = 0.0;

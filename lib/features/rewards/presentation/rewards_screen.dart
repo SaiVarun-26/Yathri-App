@@ -92,7 +92,7 @@ class RewardsScreen extends ConsumerWidget {
       GoalKind.walk => ('Kilometres to walk each week', current.walkKmPerWeek),
       GoalKind.cycle => ('Kilometres to cycle each week', current.cycleKmPerWeek),
       GoalKind.fuel => ('Fuel budget per month (₹, 0 for none)', current.fuelBudgetPerMonth),
-      GoalKind.eco => ('Eco score to reach (1 to 100)', current.ecoScoreTarget.toDouble()),
+      GoalKind.eco => ('Green score to reach (1 to 100)', current.ecoScoreTarget.toDouble()),
     };
     final controller = TextEditingController(text: initial == 0 ? '' : initial.toStringAsFixed(initial % 1 == 0 ? 0 : 1));
 

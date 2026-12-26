@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../../analytics/domain/period_stats.dart';
+import '../../analytics/domain/travel_analytics.dart';
+import '../../fuel/domain/fuel_profile.dart';
 import '../../rewards/domain/rewards.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/trip.dart';
@@ -36,7 +39,7 @@ class MilestoneCard {
 
   String get shareText {
     final gains = [
-      if (savedMoney) 'Saved ₹${moneySavedInr.round()}',
+      if (savedMoney) 'Saved ${Fmt.rupees(moneySavedInr)}',
       if (ecoPoints > 0) '$ecoPoints eco points',
     ].join(' · ');
     return 'Yathri · $title\n${distanceKm.toStringAsFixed(1)} km · ${_fmt(duration)}'
@@ -49,14 +52,7 @@ class MilestoneCard {
 }
 
 abstract final class MilestoneGenerator {
-  static double _saved(Trip t) {
-    // Money saved vs the same distance by car.
-    final carCost = TransportMode.car.estimateCost(t.distanceKm);
-    final diff = carCost - t.costInr;
-    return diff < 0 ? 0 : diff;
-  }
-
-  static MilestoneCard forTrip(Trip t) => MilestoneCard(
+  static MilestoneCard forTrip(Trip t, FuelProfile profile) => MilestoneCard(
         id: 'trip-${t.id}',
         scope: MilestoneScope.trip,
         title: t.mode.isGreen ? 'A greener journey' : 'Journey complete',
@@ -64,11 +60,11 @@ abstract final class MilestoneGenerator {
         distanceKm: t.distanceKm,
         duration: t.duration,
         mode: t.mode,
-        moneySavedInr: _saved(t),
+        moneySavedInr: TravelAnalytics.savedVersusCar([t], profile),
         ecoPoints: RewardsEngine.pointsForTrip(t),
       );
 
-  static MilestoneCard? weekly(List<Trip> trips, DateTime now) {
+  static MilestoneCard? weekly(List<Trip> trips, DateTime now, FuelProfile profile) {
     final start = DateRanges.startOfWeek(now);
     final week = DateRanges.within(trips, start, start.add(const Duration(days: 7))).toList();
     if (week.isEmpty) return null;
@@ -81,7 +77,7 @@ abstract final class MilestoneGenerator {
       distanceKm: s.distanceKm,
       duration: s.duration,
       mode: s.dominantMode,
-      moneySavedInr: week.fold(0.0, (a, t) => a + _saved(t)),
+      moneySavedInr: TravelAnalytics.savedVersusCar(week, profile),
       ecoPoints: week.fold(0, (a, t) => a + RewardsEngine.pointsForTrip(t)),
     );
   }

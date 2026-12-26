@@ -171,7 +171,7 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Visited most this month: ${summary.mostVisitedPlace}.',
+                            'Visited most in the last 30 days: ${summary.mostVisitedPlace}.',
                             style: theme.textTheme.bodySmall,
                           ),
                         ),

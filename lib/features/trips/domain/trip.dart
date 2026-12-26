@@ -69,8 +69,10 @@ class Trip {
 
   double get co2Grams => mode.gramsCo2PerKm * distanceKm;
 
-  /// CO2 avoided compared with making the same trip by car.
+  /// CO2 avoided compared with making the same trip by car. Nothing is claimed
+  /// while the mode is unknown.
   double get co2SavedGrams {
+    if (mode == TransportMode.unknown) return 0;
     final saved = TransportMode.car.gramsCo2PerKm * distanceKm - co2Grams;
     return saved < 0 ? 0 : saved;
   }

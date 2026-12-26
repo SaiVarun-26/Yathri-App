@@ -127,6 +127,7 @@ abstract final class RewardsEngine {
   static Set<DateTime> _greenDays(List<Trip> trips) {
     final status = <DateTime, bool>{};
     for (final t in trips) {
+      if (t.mode == TransportMode.unknown) continue;
       final day = DateRanges.startOfDay(t.startTime);
       status[day] = (status[day] ?? true) && !_privateMotor(t.mode);
     }

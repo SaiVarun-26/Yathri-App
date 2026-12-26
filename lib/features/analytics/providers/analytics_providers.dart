@@ -131,6 +131,7 @@ final weeklyMilestoneProvider = Provider<MilestoneCard?>(
   (ref) => MilestoneGenerator.weekly(
     ref.watch(tripListProvider),
     ref.watch(nowProvider),
+    ref.watch(fuelProfileValueProvider),
   ),
 );
 

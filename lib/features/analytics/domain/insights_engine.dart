@@ -97,7 +97,7 @@ abstract final class SmartInsights {
       final peak = byHour.entries.reduce((a, b) => a.value >= b.value ? a : b);
       return Insight(
         InsightKind.timing,
-        'Most of your trips start between ${_hour(peak.key)} and ${_hour(peak.key + 1)}',
+        'You set off most often between ${_hour(peak.key)} and ${_hour(peak.key + 1)}',
         '${peak.value} of your ${trips.length} trips began in that hour.',
       );
     }

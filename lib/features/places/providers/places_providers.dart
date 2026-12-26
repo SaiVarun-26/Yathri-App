@@ -11,8 +11,24 @@ import '../domain/place_book.dart';
 
 final placesRepositoryProvider = Provider((ref) => PlacesRepository());
 
+/// Finds what the area around a zone is called, or null. Uses the zone centre
+/// (about 1 km precision), never an exact position.
+final areaLookupProvider = Provider<Future<String?> Function(Zone zone)>((ref) {
+  final geocoder = Geocoding();
+  return (zone) async {
+    final marks = await geocoder
+        .placemarkFromCoordinates(zone.centerLat, zone.centerLng)
+        .timeout(const Duration(seconds: 8));
+    for (final m in marks) {
+      for (final name in [m.subLocality, m.locality, m.subAdministrativeArea]) {
+        if (name != null && name.trim().isNotEmpty) return name.trim();
+      }
+    }
+    return null;
+  };
+});
+
 class PlacesNotifier extends AsyncNotifier<PlaceBook> {
-  final _geocoder = Geocoding();
   final _attempted = <String>{};
   bool _geocoding = false;
 
@@ -34,42 +50,36 @@ class PlacesNotifier extends AsyncNotifier<PlaceBook> {
     await ref.read(placesRepositoryProvider).save(next);
   }
 
-  /// Looks up area names for zones that have none. Uses the zone centre
-  /// (about 1 km precision), never an exact position. Failures (offline, no
+  /// Looks up area names for zones that have none. Failures (offline, no
   /// geocoder) are ignored and retried next launch.
   Future<void> geocodeMissing(Iterable<Zone> zones) async {
     if (_geocoding) return;
     _geocoding = true;
     try {
-      var book = state.value ?? await future;
+      await future;
       for (final zone in zones) {
-        if (_attempted.contains(zone.id)) continue;
-        _attempted.add(zone.id);
+        if (!_attempted.add(zone.id)) continue;
         try {
-          final marks = await _geocoder.placemarkFromCoordinates(zone.centerLat, zone.centerLng)
-              .timeout(const Duration(seconds: 8));
-          final name = _pickName(marks);
-          if (name == null) continue;
-          book = book.copyWith(geocoded: {...book.geocoded, zone.id: name});
-          state = AsyncData(book);
+          final name = await ref.read(areaLookupProvider)(zone);
+          // That can take seconds. Add to the book as it is now, so a name the
+          // user gave meanwhile is kept, and add nothing once the trips that
+          // led here have been deleted.
+          final book = state.value;
+          if (name == null || book == null || !_travelled(zone)) continue;
+          final next = book.copyWith(geocoded: {...book.geocoded, zone.id: name});
+          state = AsyncData(next);
+          await ref.read(placesRepositoryProvider).save(next);
         } catch (e) {
           debugPrint('Geocoding ${zone.id} failed: $e');
         }
       }
-      await ref.read(placesRepositoryProvider).save(book);
     } finally {
       _geocoding = false;
     }
   }
 
-  String? _pickName(List<Placemark> marks) {
-    for (final m in marks) {
-      for (final candidate in [m.subLocality, m.locality, m.subAdministrativeArea]) {
-        if (candidate != null && candidate.trim().isNotEmpty) return candidate.trim();
-      }
-    }
-    return null;
-  }
+  bool _travelled(Zone zone) =>
+      ref.read(tripListProvider).any((t) => t.originZone == zone || t.destinationZone == zone);
 }
 
 final placesProvider = AsyncNotifierProvider<PlacesNotifier, PlaceBook>(PlacesNotifier.new);
