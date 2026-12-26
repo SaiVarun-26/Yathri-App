@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/soft_card.dart';
 import '../../analytics/providers/analytics_providers.dart';
@@ -28,7 +29,15 @@ class RewardsScreen extends ConsumerWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('Rewards', style: theme.textTheme.displaySmall),
+            child: Row(children: [
+              Expanded(child: Text('Rewards', style: theme.textTheme.displaySmall)),
+              const MeaningsButton({
+                'XP': 'Points for every trip, more for longer and greener ones. Challenges and achievements add extra. '
+                    'XP takes you up the levels.',
+                'Eco points': 'Earned when a trip pollutes less than the same trip by car. Walking and cycling earn the most.',
+                'Green streak': 'Days in a row without a car, bike, auto or taxi.',
+              }),
+            ]),
           ),
           const SizedBox(height: 20),
           _LevelCard(r: r),
@@ -148,7 +157,7 @@ class _LevelCard extends StatelessWidget {
               Text.rich(
                 TextSpan(children: [
                   TextSpan(
-                    text: '${r.xp}',
+                    text: Fmt.count(r.xp),
                     style: theme.textTheme.displaySmall?.copyWith(color: AppColors.naturalWhite),
                   ),
                   TextSpan(
@@ -159,7 +168,7 @@ class _LevelCard extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text('${r.ecoPoints} eco points',
+                child: Text('${Fmt.count(r.ecoPoints)} eco points',
                     style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.75))),
               ),
             ],
@@ -184,7 +193,7 @@ class _LevelCard extends StatelessWidget {
         Text(
           r.xpForNextLevel == null
               ? 'Top level reached'
-              : '${r.xpForNextLevel! - r.xpIntoLevel} XP to ${r.nextLevelName}',
+              : '${Fmt.count(r.xpForNextLevel! - r.xpIntoLevel)} XP to ${r.nextLevelName}',
           style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.75), fontSize: 12.5),
         ),
       ]),

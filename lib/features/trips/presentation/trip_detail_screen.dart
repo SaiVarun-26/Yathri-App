@@ -38,6 +38,7 @@ class TripDetailScreen extends ConsumerWidget {
     final route = trip.route.map((p) => LatLng(p.lat, p.lng)).toList();
     final segments = TripSegments.of(trip);
     final cost = FuelCalculator.tripCost(trip, ref.watch(fuelProfileValueProvider));
+    final points = RewardsEngine.pointsForTrip(trip);
     final screen = MediaQuery.sizeOf(context);
     // Centre the page on tablets; leave room for it in landscape.
     final side = math.max(20.0, (screen.width - 720) / 2);
@@ -120,19 +121,20 @@ class TripDetailScreen extends ConsumerWidget {
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: StatTile(value: Fmt.kmh(trip.avgSpeedKmh), label: 'Average speed')),
                     Expanded(child: StatTile(value: Fmt.kmh(trip.maxSpeedKmh), label: 'Max speed')),
+                    // Only trips cleaner than a car save anything.
                     Expanded(
-                        child: StatTile(
-                            value: '${(trip.co2SavedGrams / 1000).toStringAsFixed(2)} kg',
-                            label: 'CO₂ saved')),
+                        child: points == 0
+                            ? const SizedBox.shrink()
+                            : StatTile(
+                                value: '${(trip.co2SavedGrams / 1000).toStringAsFixed(1)} kg', label: 'CO₂ saved')),
                   ]),
-                  const Divider(height: 32),
-                  Row(children: [
-                    Expanded(
-                        child: StatTile(
-                            value: '${RewardsEngine.pointsForTrip(trip)}', label: 'Eco points', accent: AppColors.goldText)),
-                    const Expanded(child: SizedBox.shrink()),
-                    const Expanded(child: SizedBox.shrink()),
-                  ]),
+                  if (points > 0) ...[
+                    const Divider(height: 32),
+                    Row(children: [
+                      Expanded(child: StatTile(value: '$points', label: 'Eco points', accent: AppColors.goldText)),
+                      const Expanded(flex: 2, child: Text('For polluting less than a car would have.')),
+                    ]),
+                  ],
                 ]),
               ),
               SectionHeader(trip.modeIsUncertain ? 'How did you travel?' : 'Not quite right?'),

@@ -109,11 +109,8 @@ class TravelAnalytics {
     required this.overview,
     required this.behaviour,
     required this.sentences,
-    required this.hourlyTrips,
     required this.routes,
     required this.peakHour,
-    required this.previousDistanceKm,
-    required this.previousTripCount,
     required this.weekdayTrips,
     required this.weekendTrips,
     required this.weekdayKm,
@@ -127,18 +124,11 @@ class TravelAnalytics {
   /// Plain sentences, most useful first.
   final List<String> sentences;
 
-  /// How many trips began in each hour of the day (index 0 = midnight).
-  final List<int> hourlyTrips;
-
   /// The routes travelled most often this period, busiest first.
   final List<RouteUse> routes;
 
   /// The hour that clearly has the most departures, if any.
   final int? peakHour;
-
-  /// The same span just before this one, for a like-with-like comparison.
-  final double previousDistanceKm;
-  final int previousTripCount;
 
   /// Monday to Friday compared with Saturday and Sunday.
   final int weekdayTrips;
@@ -147,10 +137,6 @@ class TravelAnalytics {
   final double weekendKm;
 
   bool get hasData => overview.tripCount > 0;
-
-  double? get distanceChange => previousDistanceKm < 1
-      ? null
-      : (overview.distanceKm - previousDistanceKm) / previousDistanceKm;
 
   static const _weekdayNames = [
     'Monday',
@@ -359,7 +345,6 @@ class TravelAnalytics {
       if (best >= 2) peak = hourly.indexOf(best);
     }
 
-    final previousKm = previous.fold(0.0, (a, t) => a + t.distanceKm);
     var weekdayTrips = 0, weekendTrips = 0;
     var weekdayKm = 0.0, weekendKm = 0.0;
     for (final t in trips) {
@@ -396,11 +381,8 @@ class TravelAnalytics {
       period: period,
       overview: overview,
       behaviour: behaviour,
-      hourlyTrips: hourly,
       routes: routes.take(3).toList(),
       peakHour: peak,
-      previousDistanceKm: previousKm,
-      previousTripCount: previous.length,
       weekdayTrips: weekdayTrips,
       weekendTrips: weekendTrips,
       weekdayKm: weekdayKm,
@@ -410,7 +392,6 @@ class TravelAnalytics {
         previous: previous,
         period: period,
         overview: overview,
-        behaviour: behaviour,
         profile: profile,
       ),
     );
@@ -422,32 +403,22 @@ class TravelAnalytics {
     required List<Trip> previous,
     required InsightPeriod period,
     required OverviewStats overview,
-    required BehaviourStats behaviour,
     required FuelProfile profile,
   }) {
     if (trips.isEmpty) return const [];
     final out = <String>[];
 
-    out.add(
-      'You travelled ${overview.distanceKm.round()} km ${period.phrase}.',
-    );
-
-    final fuel = FuelCalculator.totalFuel(trips, profile);
-    if (fuel >= 20) {
-      out.add('You spent ${Fmt.rupees(fuel)} on fuel ${period.phrase}.');
-    }
-
     final prevKm = previous.fold(0.0, (a, t) => a + t.distanceKm);
     if (prevKm >= 2) {
       final change = ((overview.distanceKm - prevKm) / prevKm * 100).round();
       final last = period == InsightPeriod.week ? 'last week' : 'last month';
-      if (change.abs() >= 10) {
-        out.add(
-          change > 0
-              ? 'You travelled $change% more than $last, up to the same day.'
-              : 'You travelled ${-change}% less than $last, up to the same day.',
-        );
-      }
+      out.add(
+        change.abs() < 5
+            ? 'You travelled about as far as $last, up to the same day.'
+            : change > 0
+            ? 'You travelled $change% further than $last, up to the same day.'
+            : 'You travelled ${-change}% less than $last, up to the same day.',
+      );
     }
 
     final saved = savedVersusCar(trips, profile);
@@ -472,21 +443,6 @@ class TravelAnalytics {
       }
     }
 
-    final hour = behaviour.mostActiveHour;
-    if (hour != null) {
-      out.add(
-        'You usually travel between ${hourLabel(hour)} and ${hourLabel(hour + 1)}.',
-      );
-    }
-
-    final day = behaviour.mostActiveWeekday;
-    if (day != null) out.add('${weekdayName(day)} is your busiest travel day.');
-
-    final longest = behaviour.longestTrip;
-    if (longest != null && longest.distanceKm >= 2) {
-      out.add('Your longest trip was ${longest.distanceKm.round()} km.');
-    }
-
     final fav = overview.favouriteMode;
     if (fav != null && trips.length >= 4) {
       final how = _howPhrase(fav.mode);
@@ -497,7 +453,12 @@ class TravelAnalytics {
       );
     }
 
-    return out.take(8).toList();
+    // The figures below the summary say the rest; nothing is said twice.
+    if (out.isEmpty) {
+      out.add('You travelled ${Fmt.km(overview.distanceKm)} in ${trips.length} '
+          '${trips.length == 1 ? 'trip' : 'trips'} ${period.phrase}.');
+    }
+    return out;
   }
 
   /// "by car", "on foot": how a mode reads in a sentence.

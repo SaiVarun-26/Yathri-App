@@ -32,10 +32,17 @@ class MilestoneCard {
   final double moneySavedInr;
   final int ecoPoints;
 
-  String get shareText =>
-      'Yathri · $title\n${distanceKm.toStringAsFixed(1)} km · ${_fmt(duration)}'
-      '${mode != null ? ' · ${mode!.label}' : ''}\n'
-      'Saved ₹${moneySavedInr.round()} · $ecoPoints eco points\n#Yathri';
+  bool get savedMoney => moneySavedInr >= 1;
+
+  String get shareText {
+    final gains = [
+      if (savedMoney) 'Saved ₹${moneySavedInr.round()}',
+      if (ecoPoints > 0) '$ecoPoints eco points',
+    ].join(' · ');
+    return 'Yathri · $title\n${distanceKm.toStringAsFixed(1)} km · ${_fmt(duration)}'
+        '${mode != null ? ' · ${mode!.label}' : ''}\n'
+        '${gains.isEmpty ? '' : '$gains\n'}#Yathri';
+  }
 
   static String _fmt(Duration d) =>
       d.inHours > 0 ? '${d.inHours} h ${d.inMinutes % 60} min' : '${d.inMinutes} min';

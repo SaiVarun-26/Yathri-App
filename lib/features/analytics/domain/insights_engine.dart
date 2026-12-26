@@ -9,7 +9,7 @@ import '../../trips/domain/trip.dart';
 import 'traffic_analyzer.dart';
 import 'travel_analytics.dart';
 
-enum InsightKind { behaviour, commute, money, trend, timing, traffic }
+enum InsightKind { behaviour, commute, money, timing, traffic }
 
 @immutable
 class Insight {
@@ -54,22 +54,7 @@ abstract final class SmartInsights {
               'Your trip to $place took ${Fmt.durationLong(traffic.trip.duration)} against the usual ${Fmt.durationLong(traffic.usual)}.');
     }
 
-    // 2. How this week compares with last week, up to the same day.
-    final (week, lastWeek) = TravelAnalytics.split(trips, InsightPeriod.week, now);
-    final weekKm = week.fold(0.0, (a, t) => a + t.distanceKm);
-    final lastKm = lastWeek.fold(0.0, (a, t) => a + t.distanceKm);
-    if (lastKm >= 5 && weekKm > 0) {
-      final change = ((weekKm - lastKm) / lastKm * 100).round();
-      if (change.abs() >= 15) {
-        return Insight(
-          InsightKind.trend,
-          change > 0 ? '$change% more travel than last week' : '${-change}% less travel than last week',
-          'Counting up to the same day of the week.',
-        );
-      }
-    }
-
-    // 3. A time of day that has been reliably faster.
+    // 2. A time of day that has been reliably faster.
     final advice = TrafficAnalyzer.departureAdvice(trips, now);
     if (advice != null) {
       return Insight(
@@ -79,7 +64,7 @@ abstract final class SmartInsights {
       );
     }
 
-    // 4. The routine for today.
+    // 3. The routine for today.
     // Only routines still ahead of us today; one that has passed is old news.
     final weekday = now.weekday <= DateTime.friday;
     final nowMinute = now.hour * 60 + now.minute;
@@ -92,7 +77,7 @@ abstract final class SmartInsights {
       );
     }
 
-    // 5. Money saved against driving, or a cheaper way to travel.
+    // 4. Money saved against driving, or a cheaper way to travel.
     final month = TravelAnalytics.split(trips, InsightPeriod.month, now).$1;
     final saved = TravelAnalytics.savedVersusCar(month, profile);
     if (saved >= 50) {
@@ -103,7 +88,7 @@ abstract final class SmartInsights {
       );
     }
 
-    // 6. When the user travels most.
+    // 5. When the user travels most.
     if (trips.length >= 5) {
       final byHour = <int, int>{};
       for (final t in trips) {

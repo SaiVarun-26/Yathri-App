@@ -182,8 +182,9 @@ class _StoredCard extends ConsumerWidget {
         const SizedBox(height: 8),
         Text(
           backedUp
-              ? 'So a new phone can restore your diary, your private Yathri account keeps a copy of each trip '
-                  'without its route: start and end area, times, mode, distance and cost. Only you can read it.'
+              ? 'Your private Yathri account keeps a copy of each trip without its route: start and end area, times, '
+                  'mode, distance and cost. Only this phone can read it, so it cannot be moved to a new phone or '
+                  'recovered after the app is removed.'
               : 'Cloud backup is off, so everything else about your trips is on this phone only as well.',
           style: theme.textTheme.bodySmall,
         ),

@@ -68,6 +68,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       ),
       _VehiclePage(onChanged: (p) => _vehicle = p),
       _Consent(share: _share, onChanged: (v) => setState(() => _share = v)),
+      // Google Play requires this wording, on its own, right before Android
+      // asks for the permission.
+      const _Intro(
+        icon: Icons.my_location_rounded,
+        title: 'Location, even\nwhen closed',
+        body:
+            'Yathri collects location data to notice your trips, record them in your diary and show them on a map, even when the app is closed or not in use.\n\nYour exact location stays on this phone. Android will ask for your permission next.',
+      ),
     ];
 
     return Scaffold(

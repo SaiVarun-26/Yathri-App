@@ -103,7 +103,7 @@ class DiaryScreen extends ConsumerWidget {
                             [
                               '$count ${count == 1 ? 'trip' : 'trips'}',
                               Fmt.km(km),
-                              if (cost >= 1) Fmt.rupees(cost),
+                              if (cost >= 1) '${Fmt.rupees(cost)} spent',
                             ].join(' · '),
                             style: theme.textTheme.bodySmall,
                           ),

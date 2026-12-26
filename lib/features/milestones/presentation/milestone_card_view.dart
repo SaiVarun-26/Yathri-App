@@ -63,12 +63,15 @@ class MilestoneCardView extends StatelessWidget {
             metric(Fmt.duration(card.duration), 'Travel time'),
             metric(mode?.label ?? '—', 'Mode'),
           ]),
-          const SizedBox(height: 16),
-          Row(children: [
-            metric(Fmt.rupees(card.moneySavedInr), 'Money saved'),
-            metric('${card.ecoPoints}', 'Eco points'),
-            const Expanded(child: SizedBox.shrink()),
-          ]),
+          if (card.savedMoney || card.ecoPoints > 0) ...[
+            const SizedBox(height: 16),
+            Row(children: [
+              if (card.savedMoney) metric(Fmt.rupees(card.moneySavedInr), 'Money saved'),
+              if (card.ecoPoints > 0) metric(Fmt.count(card.ecoPoints), 'Eco points'),
+              for (var i = 0; i < (card.savedMoney && card.ecoPoints > 0 ? 1 : 2); i++)
+                const Expanded(child: SizedBox.shrink()),
+            ]),
+          ],
           const SizedBox(height: 18),
           Row(children: [
             Text('YATHRI',

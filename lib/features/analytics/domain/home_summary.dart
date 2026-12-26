@@ -30,6 +30,9 @@ class HomeSummary {
   });
 
   final PeriodStats today;
+
+  /// Yesterday up to the same time, so a morning is not set against a whole
+  /// day.
   final PeriodStats yesterday;
   final PeriodStats week;
 
@@ -87,7 +90,7 @@ class HomeSummary {
     final yesterdayTrips = DateRanges.within(
       trips,
       dayStart.subtract(const Duration(days: 1)),
-      dayStart,
+      now.subtract(const Duration(days: 1)),
     ).toList();
     final monthTrips = DateRanges.within(trips, monthStart, monthEnd).toList();
     final activeDays = {

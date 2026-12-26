@@ -23,6 +23,48 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// A help button that explains the figures around it in everyday words.
+class MeaningsButton extends StatelessWidget {
+  const MeaningsButton(this.meanings, {super.key});
+
+  /// Each figure's name, as shown on the screen, and what it means.
+  final Map<String, String> meanings;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'What these figures mean',
+        icon: const Icon(Icons.help_outline_rounded, color: AppColors.inkMuted),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: _sheet,
+        ),
+      );
+
+  Widget _sheet(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('What these figures mean', style: theme.textTheme.titleLarge),
+            for (final MapEntry(key: name, value: meaning) in meanings.entries) ...[
+              const SizedBox(height: 16),
+              Text(name, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(meaning, style: theme.textTheme.bodyMedium),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
