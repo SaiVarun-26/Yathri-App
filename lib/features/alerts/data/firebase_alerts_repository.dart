@@ -1,5 +1,6 @@
 import 'package:firebase_database/firebase_database.dart';
 
+import '../../../core/firebase/online.dart';
 import '../domain/local_alert.dart';
 
 /// Public alerts at `alerts/`: citizens read them, the portal posts them.
@@ -37,7 +38,7 @@ class FirebaseAlertsRepository implements AlertsRepository, AlertsPublisher {
   }
 
   // Unlike trips, an alert must not sit in an offline queue and surface
-  // hours later, so both writes wait for the server and fail loudly.
+  // hours later, so both writes need a live connection and fail loudly.
   static const _timeout = Duration(seconds: 12);
 
   @override
@@ -46,15 +47,20 @@ class FirebaseAlertsRepository implements AlertsRepository, AlertsPublisher {
     required String title,
     required String message,
     required DateTime expiresAt,
-  }) =>
-      _db.ref('alerts').push().set({
-        'type': type.name,
-        'title': title,
-        'message': message,
-        'issuedAt': ServerValue.timestamp,
-        'expiresAt': expiresAt.millisecondsSinceEpoch,
-      }).timeout(_timeout);
+  }) async {
+    await waitUntilOnline(_db);
+    await _db.ref('alerts').push().set({
+      'type': type.name,
+      'title': title,
+      'message': message,
+      'issuedAt': ServerValue.timestamp,
+      'expiresAt': expiresAt.millisecondsSinceEpoch,
+    }).timeout(_timeout);
+  }
 
   @override
-  Future<void> withdraw(String id) => _db.ref('alerts/$id').remove().timeout(_timeout);
+  Future<void> withdraw(String id) async {
+    await waitUntilOnline(_db);
+    await _db.ref('alerts/$id').remove().timeout(_timeout);
+  }
 }

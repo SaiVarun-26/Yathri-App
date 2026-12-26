@@ -1,6 +1,7 @@
 import 'package:firebase_database/firebase_database.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/firebase/online.dart';
 import '../domain/anonymous_trip_summary.dart';
 import 'anonymous_trip_summary_dto.dart';
 
@@ -20,11 +21,7 @@ class FirebaseGovTripUploader implements GovTripUploader {
   Future<void> upload(AnonymousTripSummary summary) async {
     // Wait for a live connection instead of letting the write queue offline.
     // A queued write cannot be confirmed, and would be sent twice on retry.
-    await _db
-        .ref('.info/connected')
-        .onValue
-        .firstWhere((e) => e.snapshot.value == true)
-        .timeout(const Duration(seconds: 8));
+    await waitUntilOnline(_db);
 
     // Deliberately not push(): Firebase push ids begin with the upload time
     // in milliseconds, which would reveal when the trip ended far more

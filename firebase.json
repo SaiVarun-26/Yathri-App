@@ -28,7 +28,8 @@
         "lib/firebase_options.dart": {
           "projectId": "yathri-cf207",
           "configurations": {
-            "android": "1:744169210034:android:b11ad1183d1c3e82fa89ab"
+            "android": "1:744169210034:android:b11ad1183d1c3e82fa89ab",
+            "web": "1:744169210034:web:a82051f3d42ff465fa89ab"
           }
         }
       }

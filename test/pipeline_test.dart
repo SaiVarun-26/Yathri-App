@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yathri/features/alerts/data/firebase_alerts_repository.dart';
@@ -10,8 +12,13 @@ import 'package:yathri/features/government/domain/district_traffic.dart';
 import 'package:yathri/features/government/services/government_sharing_service.dart';
 import 'package:yathri/features/rewards/data/offers_repository.dart';
 import 'package:yathri/features/transparency/data/transparency_repository.dart';
+import 'package:yathri/features/transparency/domain/transparency_log.dart';
 import 'package:yathri/features/trips/data/trip_dto.dart';
+import 'package:yathri/features/trips/data/trip_local_source.dart';
 import 'package:yathri/features/trips/data/trip_remote_source.dart';
+import 'package:yathri/features/trips/data/trip_repository_impl.dart';
+import 'package:yathri/features/trips/domain/track_point.dart';
+import 'package:yathri/features/trips/services/trip_detection_engine.dart';
 
 import 'fake_database.dart';
 import 'fixtures.dart';
@@ -29,6 +36,64 @@ void main() {
         transparency: TransparencyRepository(),
         uploader: FirebaseGovTripUploader(db),
       );
+
+  test('raw GPS fixes become a diary entry, a dashboard figure and a heatmap', () async {
+    final dir = await Directory.systemTemp.createTemp('yathri_test');
+    tripsDirectory = () async => dir;
+    addTearDown(() => dir.delete(recursive: true));
+    final diary = TripRepositoryImpl(local: FileTripLocalSource());
+    final sharing = phone();
+    var logs = const <TransparencyLog>[];
+
+    // Six rides, each 6 km north from Guindy in ten minutes, from 9:00 on.
+    for (var ride = 0; ride < 6; ride++) {
+      final saved = <Future<void>>[];
+      final detector = TripDetectionEngine(
+        onTripCompleted: (t) => saved.add(PendingTripInbox.put(TripDto.fromDomain(t))),
+      );
+      final start = DateTime.utc(2026, 12, 27, 3, 30 + ride);
+      for (var s = 0; s <= 600; s += 3) {
+        detector.ingest(TrackPoint(
+          lat: 13.0080 + s * 10 / 111195,
+          lng: 80.2130,
+          time: start.add(Duration(seconds: s)),
+          speed: s == 0 ? 0 : 10,
+          accuracy: 8,
+        ));
+      }
+      detector.tick(start.add(const Duration(minutes: 14)));
+      await Future.wait(saved);
+
+      final found = (await diary.importPending()).single;
+      final result = await sharing.process(found, consented: true);
+      await diary.save(result.trip);
+      logs = result.logs;
+    }
+
+    final entry = (await diary.loadAll()).first;
+    expect(entry.distanceKm, closeTo(6, 0.05));
+    expect(entry.route, isNotEmpty, reason: 'the route stays on the phone');
+    expect(entry.sharedWithGovernment, isTrue);
+
+    final snapshot = await GovTripReader(db).load(from: DateTime(2026, 12, 27));
+    final now = DateTime(2026, 12, 27, 10);
+    final overview = DailyOverview.build(snapshot.trips, CongestionModel.learn(snapshot.trips), now);
+    expect(overview.today.trips, 6);
+    expect(overview.today.avgKm, 6);
+    expect(overview.today.avgMinutes, 10);
+    expect(overview.hourlyToday[9], 6);
+    final heat = DistrictTrafficBuilder.heat(snapshot.trips, District.byId('chennai')!);
+    expect({for (final c in heat) c.zone.id: c.weight}, {'1300_8021': 6, '1306_8021': 6});
+
+    // The Privacy page describes the very record the server holds.
+    final uploads = [for (final l in logs) if (l.kind == TransparencyKind.sharedAnonymous) l];
+    expect(uploads, hasLength(6));
+    final record = db.writes.last.$2! as Map;
+    expect(uploads.first.detail, startsWith('Area ${record['originZone']} to area ${record['destinationZone']}, '));
+    expect(uploads.first.detail, contains('${(record['distanceKm']! as num).toStringAsFixed(1)} km in about ${record['durationMin']} min'));
+    expect(uploads.first.detail, contains('27 Dec around 9 AM'));
+    expect(uploads.first.fields, hasLength(record.length));
+  });
 
   test('a trip travels from the phone to the dashboard', () async {
     final service = phone();
