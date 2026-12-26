@@ -50,6 +50,7 @@ class PrivacyDataService {
       'modeCorrections': corrections.map((c) => c.toJson()).toList(),
       'activityLog': logs.map((l) => l.toJson()).toList(),
       'vehicle': {
+        'fuelType': fuel.fuelType.name,
         'carKmPerLitre': fuel.carKmpl,
         'bikeKmPerLitre': fuel.bikeKmpl,
         'fuelPricePerLitre': fuel.pricePerLitre,
@@ -66,7 +67,10 @@ class PrivacyDataService {
     final dir = await getTemporaryDirectory();
     final stamp = DateTime.now().toIso8601String().substring(0, 10);
     final file = File('${dir.path}/yathri-my-data-$stamp.json');
-    return file.writeAsString(const JsonEncoder.withIndent('  ').convert(data), flush: true);
+    return file.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(data),
+      flush: true,
+    );
   }
 
   /// Erases trips (device and cloud backup), the activity log, place names,

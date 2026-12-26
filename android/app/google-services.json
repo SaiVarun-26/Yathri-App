@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "744169210034",
+    "firebase_url": "https://yathri-cf207-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "yathri-cf207",
+    "storage_bucket": "yathri-cf207.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:744169210034:android:b11ad1183d1c3e82fa89ab",
+        "android_client_info": {
+          "package_name": "in.yathri.yathri"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCzs6QQ3T4wBt6bXqvToVBBJEIw7Ad01Wk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -24,15 +24,18 @@ class DiaryScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final everything = ref.watch(tripListProvider);
     final filter = ref.watch(diaryFilterProvider);
+    final query = ref.watch(diaryQueryProvider);
     final trips = ref.watch(diaryTripsProvider);
     final now = ref.watch(nowProvider);
     final profile = ref.watch(fuelProfileValueProvider);
 
-    final items = _flatten(trips, now);
+    final items = _flatten(trips, now, profile);
 
     return SafeArea(
       child: CustomScrollView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
@@ -41,11 +44,17 @@ class DiaryScreen extends ConsumerWidget {
             ),
           ),
           if (everything.isNotEmpty) ...[
-            SliverToBoxAdapter(child: _FilterBar(filter: filter, everything: everything)),
+            SliverToBoxAdapter(child: _SearchField(initial: query)),
+            SliverToBoxAdapter(
+              child: _FilterBar(filter: filter, everything: everything),
+            ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
-                child: Text(_summaryLine(trips, profile), style: theme.textTheme.bodySmall),
+                child: Text(
+                  _summaryLine(trips, profile),
+                  style: theme.textTheme.bodySmall,
+                ),
               ),
             ),
           ],
@@ -55,8 +64,14 @@ class DiaryScreen extends ConsumerWidget {
               child: Center(
                 child: EmptyState(
                   icon: Icons.menu_book_rounded,
-                  title: everything.isEmpty ? 'Your diary is empty' : 'Nothing here',
-                  message: filter.emptyMessage,
+                  title: query.trim().isNotEmpty
+                      ? 'Nothing found'
+                      : everything.isEmpty
+                      ? 'Your diary is empty'
+                      : 'Nothing here',
+                  message: query.trim().isNotEmpty
+                      ? 'No trips match "${query.trim()}". Try a place or transport mode.'
+                      : filter.emptyMessage,
                 ),
               ),
             )
@@ -66,20 +81,46 @@ class DiaryScreen extends ConsumerWidget {
               sliver: SliverList.builder(
                 itemCount: items.length,
                 itemBuilder: (context, i) => switch (items[i]) {
-                  _MonthHeader(:final month) => Padding(
+                  _MonthHeader(
+                    :final month,
+                    :final count,
+                    :final km,
+                    :final cost,
+                  ) =>
+                    Padding(
                       padding: const EdgeInsets.fromLTRB(4, 24, 4, 0),
-                      child: Text(DateFormat('MMMM y').format(month),
-                          style: theme.textTheme.titleLarge?.copyWith(color: AppColors.forest)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            DateFormat('MMMM y').format(month),
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: AppColors.forest,
+                            ),
+                          ),
+                          Text(
+                            [
+                              '$count ${count == 1 ? 'trip' : 'trips'}',
+                              Fmt.km(km),
+                              if (cost >= 1) Fmt.rupees(cost),
+                            ].join(' · '),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
-                  _DayHeader(:final day, :final count, :final km) => SectionHeader(
+                  _DayHeader(:final day, :final count, :final km) =>
+                    SectionHeader(
                       Fmt.dayHeading(day, now),
-                      trailing: Text('$count ${count == 1 ? 'trip' : 'trips'} · ${Fmt.km(km)}',
-                          style: theme.textTheme.bodySmall),
+                      trailing: Text(
+                        '$count ${count == 1 ? 'trip' : 'trips'} · ${Fmt.km(km)}',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ),
                   _TripItem(:final trip) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TripCard(trip: trip),
-                    ),
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TripCard(trip: trip),
+                  ),
                 },
               ),
             ),
@@ -95,14 +136,19 @@ class DiaryScreen extends ConsumerWidget {
     final parts = [
       '${trips.length} ${trips.length == 1 ? 'trip' : 'trips'}',
       Fmt.km(km),
-      if (profile.vehicleType != VehicleType.none && fuel >= 1) '${Fmt.rupees(fuel)} fuel',
+      if (profile.vehicleType != VehicleType.none && fuel >= 1)
+        '${Fmt.rupees(fuel)} fuel',
     ];
     return parts.join(' · ');
   }
 
   /// Month headings, day headings and trips in one list, so a long history
   /// scrolls smoothly without nesting lists.
-  static List<_Item> _flatten(List<Trip> trips, DateTime now) {
+  static List<_Item> _flatten(
+    List<Trip> trips,
+    DateTime now,
+    FuelProfile profile,
+  ) {
     final out = <_Item>[];
     DateTime? month;
     DateTime? day;
@@ -111,16 +157,37 @@ class DiaryScreen extends ConsumerWidget {
       byDay.putIfAbsent(DateRanges.startOfDay(t.startTime), () => []).add(t);
     }
     final days = byDay.keys.toList()..sort((a, b) => b.compareTo(a));
-    final spansMonths = {for (final d in days) DateTime(d.year, d.month)}.length > 1;
+    final spansMonths =
+        {for (final d in days) DateTime(d.year, d.month)}.length > 1;
+
+    // Totals for each month heading, over the trips currently shown.
+    final monthTotals = <DateTime, (int, double, double)>{};
+    for (final t in trips) {
+      final m = DateTime(t.startTime.year, t.startTime.month);
+      final (count, km, cost) = monthTotals[m] ?? (0, 0.0, 0.0);
+      monthTotals[m] = (
+        count + 1,
+        km + t.distanceKm,
+        cost + FuelCalculator.tripCost(t, profile),
+      );
+    }
+
     for (final d in days) {
       final m = DateTime(d.year, d.month);
       if (spansMonths && m != month) {
-        out.add(_MonthHeader(m));
+        final (count, km, cost) = monthTotals[m] ?? (0, 0.0, 0.0);
+        out.add(_MonthHeader(m, count, km, cost));
         month = m;
       }
       if (d != day) {
         final list = byDay[d]!;
-        out.add(_DayHeader(d, list.length, list.fold(0.0, (a, t) => a + t.distanceKm)));
+        out.add(
+          _DayHeader(
+            d,
+            list.length,
+            list.fold(0.0, (a, t) => a + t.distanceKm),
+          ),
+        );
         day = d;
       }
       out.addAll(byDay[d]!.map(_TripItem.new));
@@ -134,8 +201,11 @@ sealed class _Item {
 }
 
 class _MonthHeader extends _Item {
-  const _MonthHeader(this.month);
+  const _MonthHeader(this.month, this.count, this.km, this.cost);
   final DateTime month;
+  final int count;
+  final double km;
+  final double cost;
 }
 
 class _DayHeader extends _Item {
@@ -150,6 +220,66 @@ class _TripItem extends _Item {
   final Trip trip;
 }
 
+/// Search by place name or transport mode. Local only, like the diary.
+class _SearchField extends ConsumerStatefulWidget {
+  const _SearchField({required this.initial});
+  final String initial;
+
+  @override
+  ConsumerState<_SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends ConsumerState<_SearchField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasText = _controller.text.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: TextField(
+        controller: _controller,
+        textInputAction: TextInputAction.search,
+        onChanged: (v) => ref.read(diaryQueryProvider.notifier).set(v),
+        decoration: InputDecoration(
+          hintText: 'Search a place or transport mode',
+          prefixIcon: const Icon(Icons.search_rounded),
+          suffixIcon: hasText
+              ? IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () {
+                    _controller.clear();
+                    ref.read(diaryQueryProvider.notifier).clear();
+                    setState(() {});
+                  },
+                )
+              : null,
+          filled: true,
+          fillColor: AppColors.naturalWhite,
+          isDense: true,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: const BorderSide(color: AppColors.line),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: const BorderSide(color: AppColors.line),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FilterBar extends ConsumerWidget {
   const _FilterBar({required this.filter, required this.everything});
   final DiaryFilter filter;
@@ -158,7 +288,9 @@ class _FilterBar extends ConsumerWidget {
   Future<void> _pickDates(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(diaryFilterProvider.notifier);
     final now = DateTime.now();
-    final earliest = everything.map((t) => t.startTime).reduce((a, b) => a.isBefore(b) ? a : b);
+    final earliest = everything
+        .map((t) => t.startTime)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
     final range = await showDateRangePicker(
       context: context,
       firstDate: DateTime(earliest.year, earliest.month, earliest.day),
@@ -172,11 +304,15 @@ class _FilterBar extends ConsumerWidget {
   }
 
   String _label(DiaryFilterKind kind) {
-    if (kind == DiaryFilterKind.custom && filter.kind == DiaryFilterKind.custom && filter.customFrom != null) {
+    if (kind == DiaryFilterKind.custom &&
+        filter.kind == DiaryFilterKind.custom &&
+        filter.customFrom != null) {
       final f = DateFormat('d MMM');
       final from = filter.customFrom!;
       final to = filter.customTo!;
-      return DateRanges.startOfDay(from) == DateRanges.startOfDay(to) ? f.format(from) : '${f.format(from)} – ${f.format(to)}';
+      return DateRanges.startOfDay(from) == DateRanges.startOfDay(to)
+          ? f.format(from)
+          : '${f.format(from)} – ${f.format(to)}';
     }
     return kind.label;
   }
@@ -196,7 +332,11 @@ class _FilterBar extends ConsumerWidget {
           final selected = filter.kind == kind;
           return ChoiceChip(
             avatar: kind == DiaryFilterKind.custom
-                ? Icon(Icons.calendar_month_rounded, size: 18, color: selected ? AppColors.naturalWhite : AppColors.forest)
+                ? Icon(
+                    Icons.calendar_month_rounded,
+                    size: 18,
+                    color: selected ? AppColors.naturalWhite : AppColors.forest,
+                  )
                 : null,
             label: Text(_label(kind)),
             selected: selected,
@@ -204,7 +344,9 @@ class _FilterBar extends ConsumerWidget {
             selectedColor: AppColors.forest,
             backgroundColor: AppColors.naturalWhite,
             side: const BorderSide(color: AppColors.line),
-            labelStyle: TextStyle(color: selected ? AppColors.naturalWhite : AppColors.ink),
+            labelStyle: TextStyle(
+              color: selected ? AppColors.naturalWhite : AppColors.ink,
+            ),
             onSelected: (_) => kind == DiaryFilterKind.custom
                 ? _pickDates(context, ref)
                 : ref.read(diaryFilterProvider.notifier).select(kind),

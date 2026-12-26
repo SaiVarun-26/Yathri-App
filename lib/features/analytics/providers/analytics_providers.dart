@@ -27,38 +27,56 @@ final clockProvider = StreamProvider<DateTime>((ref) async* {
   yield* Stream.periodic(const Duration(minutes: 1), (_) => DateTime.now());
 });
 
-final nowProvider = Provider<DateTime>((ref) => ref.watch(clockProvider).value ?? DateTime.now());
+final nowProvider = Provider<DateTime>(
+  (ref) => ref.watch(clockProvider).value ?? DateTime.now(),
+);
 
 final todaysTripsProvider = Provider<List<Trip>>((ref) {
   final now = ref.watch(nowProvider);
   final start = DateRanges.startOfDay(now);
-  return DateRanges.within(ref.watch(tripListProvider), start, start.add(const Duration(days: 1))).toList();
+  return DateRanges.within(
+    ref.watch(tripListProvider),
+    start,
+    start.add(const Duration(days: 1)),
+  ).toList();
 });
 
 /// Today, this week and this month, with fuel, for the Home screen.
-final homeSummaryProvider = Provider<HomeSummary>((ref) => HomeSummary.build(
-      ref.watch(tripListProvider),
-      ref.watch(fuelProfileValueProvider),
-      ref.watch(nowProvider),
-    ));
+final homeSummaryProvider = Provider<HomeSummary>(
+  (ref) => HomeSummary.build(
+    ref.watch(tripListProvider),
+    ref.watch(fuelProfileValueProvider),
+    ref.watch(nowProvider),
+    namer: ref.watch(placeNamerProvider),
+    streakDays: ref.watch(rewardsProvider).streakDays,
+  ),
+);
 
 /// Fuel used and spent for today, this week, month, year and all time.
-final fuelSummaryProvider = Provider<FuelSummary>((ref) => FuelSummary.of(
-      ref.watch(tripListProvider),
-      ref.watch(fuelProfileValueProvider),
-      ref.watch(nowProvider),
-    ));
+final fuelSummaryProvider = Provider<FuelSummary>(
+  (ref) => FuelSummary.of(
+    ref.watch(tripListProvider),
+    ref.watch(fuelProfileValueProvider),
+    ref.watch(nowProvider),
+  ),
+);
 
-final maintenanceProvider = Provider<MaintenanceStatus?>((ref) =>
-    FuelCalculator.maintenance(ref.watch(tripListProvider), ref.watch(fuelProfileValueProvider)));
+final maintenanceProvider = Provider<MaintenanceStatus?>(
+  (ref) => FuelCalculator.maintenance(
+    ref.watch(tripListProvider),
+    ref.watch(fuelProfileValueProvider),
+  ),
+);
 
 /// The one most useful sentence for the Home screen.
-final smartInsightProvider = Provider<Insight>((ref) => SmartInsights.pick(
-      trips: ref.watch(tripListProvider),
-      now: ref.watch(nowProvider),
-      profile: ref.watch(fuelProfileValueProvider),
-      namer: ref.watch(placeNamerProvider),
-    ));
+final smartInsightProvider = Provider<Insight>(
+  (ref) => SmartInsights.pick(
+    trips: ref.watch(tripListProvider),
+    now: ref.watch(nowProvider),
+    profile: ref.watch(fuelProfileValueProvider),
+    namer: ref.watch(placeNamerProvider),
+  ),
+);
 
 /// Which period the Insights page is showing.
 class InsightPeriodNotifier extends Notifier<InsightPeriod> {
@@ -69,25 +87,35 @@ class InsightPeriodNotifier extends Notifier<InsightPeriod> {
 }
 
 final insightPeriodProvider =
-    NotifierProvider<InsightPeriodNotifier, InsightPeriod>(InsightPeriodNotifier.new);
+    NotifierProvider<InsightPeriodNotifier, InsightPeriod>(
+      InsightPeriodNotifier.new,
+    );
 
-final travelAnalyticsProvider = Provider<TravelAnalytics>((ref) => TravelAnalytics.build(
-      allTrips: ref.watch(tripListProvider),
-      period: ref.watch(insightPeriodProvider),
-      now: ref.watch(nowProvider),
-      profile: ref.watch(fuelProfileValueProvider),
-      namer: ref.watch(placeNamerProvider),
-    ));
+final travelAnalyticsProvider = Provider<TravelAnalytics>(
+  (ref) => TravelAnalytics.build(
+    allTrips: ref.watch(tripListProvider),
+    period: ref.watch(insightPeriodProvider),
+    now: ref.watch(nowProvider),
+    profile: ref.watch(fuelProfileValueProvider),
+    namer: ref.watch(placeNamerProvider),
+  ),
+);
 
 final rewardsProvider = Provider<RewardsState>(
-    (ref) => RewardsEngine.evaluate(ref.watch(tripListProvider), now: ref.watch(nowProvider)));
+  (ref) => RewardsEngine.evaluate(
+    ref.watch(tripListProvider),
+    now: ref.watch(nowProvider),
+  ),
+);
 
-final goalProgressProvider = Provider<List<GoalProgress>>((ref) => GoalsEngine.evaluate(
-      ref.watch(tripListProvider),
-      ref.watch(goalsValueProvider),
-      ref.watch(fuelProfileValueProvider),
-      ref.watch(nowProvider),
-    ));
+final goalProgressProvider = Provider<List<GoalProgress>>(
+  (ref) => GoalsEngine.evaluate(
+    ref.watch(tripListProvider),
+    ref.watch(goalsValueProvider),
+    ref.watch(fuelProfileValueProvider),
+    ref.watch(nowProvider),
+  ),
+);
 
 final remindersProvider = Provider<List<SmartReminder>>((ref) {
   final namer = ref.watch(placeNamerProvider);
@@ -100,10 +128,16 @@ final remindersProvider = Provider<List<SmartReminder>>((ref) {
 
 /// Shareable recap of the current week.
 final weeklyMilestoneProvider = Provider<MilestoneCard?>(
-    (ref) => MilestoneGenerator.weekly(ref.watch(tripListProvider), ref.watch(nowProvider)));
+  (ref) => MilestoneGenerator.weekly(
+    ref.watch(tripListProvider),
+    ref.watch(nowProvider),
+  ),
+);
 
 final alertsRepositoryProvider = Provider<AlertsRepository>((ref) {
-  if (ref.watch(firebaseAvailableProvider)) return FirebaseAlertsRepository(FirebaseDatabase.instance);
+  if (ref.watch(firebaseAvailableProvider)) {
+    return FirebaseAlertsRepository(FirebaseDatabase.instance);
+  }
   return EmptyAlertsRepository();
 });
 
@@ -111,7 +145,9 @@ final alertsProvider = StreamProvider<List<LocalAlert>>((ref) {
   // Database rules require a signed-in user; subscribing earlier would fail
   // permanently. Re-evaluates when the anonymous session resolves.
   final session = ref.watch(authSessionProvider).value;
-  if (session == null || !session.cloud) return Stream.value(const <LocalAlert>[]);
+  if (session == null || !session.cloud) {
+    return Stream.value(const <LocalAlert>[]);
+  }
   final now = DateTime.now();
   return ref
       .watch(alertsRepositoryProvider)

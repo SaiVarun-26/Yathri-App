@@ -13,7 +13,9 @@ class SectionHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 28, 4, 12),
       child: Row(
         children: [
-          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge)),
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ),
           ?trailing,
         ],
       ),
@@ -22,7 +24,12 @@ class SectionHeader extends StatelessWidget {
 }
 
 class StatTile extends StatelessWidget {
-  const StatTile({super.key, required this.value, required this.label, this.accent});
+  const StatTile({
+    super.key,
+    required this.value,
+    required this.label,
+    this.accent,
+  });
   final String value;
   final String label;
   final Color? accent;
@@ -34,8 +41,13 @@ class StatTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(value,
-            style: theme.textTheme.titleLarge?.copyWith(color: accent ?? AppColors.forest, fontSize: 22)),
+        Text(
+          value,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: accent ?? AppColors.forest,
+            fontSize: 22,
+          ),
+        ),
         const SizedBox(height: 2),
         Text(label, style: theme.textTheme.bodySmall),
       ],
@@ -57,17 +69,33 @@ class StatGrid extends StatelessWidget {
       final left = tiles[i];
       final right = i + 1 < tiles.length ? tiles[i + 1] : null;
       if (rows.isNotEmpty) rows.add(SizedBox(height: rowGap));
-      rows.add(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: StatTile(value: left.$1, label: left.$2)),
-        Expanded(child: right == null ? const SizedBox.shrink() : StatTile(value: right.$1, label: right.$2)),
-      ]));
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: StatTile(value: left.$1, label: left.$2),
+            ),
+            Expanded(
+              child: right == null
+                  ? const SizedBox.shrink()
+                  : StatTile(value: right.$1, label: right.$2),
+            ),
+          ],
+        ),
+      );
     }
     return Column(children: rows);
   }
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.message});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
   final IconData icon;
   final String title;
   final String message;
@@ -83,13 +111,24 @@ class EmptyState extends StatelessWidget {
           Container(
             width: 72,
             height: 72,
-            decoration: const BoxDecoration(color: AppColors.forestSoft, shape: BoxShape.circle),
+            decoration: const BoxDecoration(
+              color: AppColors.forestSoft,
+              shape: BoxShape.circle,
+            ),
             child: Icon(icon, color: AppColors.forest, size: 34),
           ),
           const SizedBox(height: 16),
-          Text(title, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
+          Text(
+            title,
+            style: theme.textTheme.titleMedium,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 6),
-          Text(message, style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+          Text(
+            message,
+            style: theme.textTheme.bodySmall,
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
@@ -98,7 +137,12 @@ class EmptyState extends StatelessWidget {
 
 /// Small coloured pill.
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.color = AppColors.forest, this.background = AppColors.forestSoft});
+  const Pill(
+    this.text, {
+    super.key,
+    this.color = AppColors.forest,
+    this.background = AppColors.forestSoft,
+  });
   final String text;
   final Color color;
   final Color background;
@@ -107,8 +151,20 @@ class Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(20)),
-      child: Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

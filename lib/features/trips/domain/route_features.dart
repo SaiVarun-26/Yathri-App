@@ -17,6 +17,11 @@ class RouteFeatures {
     required this.distanceKm,
     required this.durationMin,
     required this.movingSamples,
+    this.gpsAccuracyMean = 0,
+    this.headingChangeDegPerKm = 0,
+    this.accelJerk,
+    this.hardBrakesPerKm = 0,
+    this.smoothness = 0,
   });
 
   static const empty = RouteFeatures(
@@ -32,6 +37,11 @@ class RouteFeatures {
     distanceKm: 0,
     durationMin: 0,
     movingSamples: 0,
+    gpsAccuracyMean: 0,
+    headingChangeDegPerKm: 0,
+    accelJerk: null,
+    hardBrakesPerKm: 0,
+    smoothness: 0,
   );
 
   /// Typical moving speed. The median ignores brief spikes and crawls.
@@ -62,10 +72,43 @@ class RouteFeatures {
   /// How many readings the measurements are based on.
   final int movingSamples;
 
-  /// Typical spread of each measurement, used to compare two journeys.
-  static const _scales = [15.0, 20.0, 25.0, 1.5, 0.1, 0.6, 0.6, 3.0, 0.2];
+  /// Mean horizontal GPS accuracy in metres. Lower is better; used to discount
+  /// confidence when the fix is poor.
+  final double gpsAccuracyMean;
 
-  List<double?> get _vector => [medianKmh, p90Kmh, maxKmh, stopsPerKm, stopShare, accelP90, decelP90, turnsPerKm, speedCv];
+  /// Total absolute bearing change per kilometre. Roads (car/bus) are smoother;
+  /// walking and cycling wander more.
+  final double headingChangeDegPerKm;
+
+  /// Variation (std) of successive accelerations, in m/s^3. Low for smooth
+  /// motorised travel, high for stop-go traffic and human-powered travel.
+  final double? accelJerk;
+
+  /// Hard braking events (deceleration above 2.5 m/s^2) per kilometre.
+  final double hardBrakesPerKm;
+
+  /// 0..1 movement smoothness: 1 = perfectly steady cruise, 0 = very jerky.
+  final double smoothness;
+
+  /// Typical spread of each measurement, used to compare two journeys.
+  static const _scales = [15.0, 20.0, 25.0, 1.5, 0.1, 0.6, 0.6, 3.0, 0.2, 15.0, 120.0, 0.6, 1.5, 0.25];
+
+  List<double?> get _vector => [
+        medianKmh,
+        p90Kmh,
+        maxKmh,
+        stopsPerKm,
+        stopShare,
+        accelP90,
+        decelP90,
+        turnsPerKm,
+        speedCv,
+        gpsAccuracyMean,
+        headingChangeDegPerKm,
+        accelJerk,
+        hardBrakesPerKm,
+        smoothness,
+      ];
 
   /// Distance between two journeys in "typical spread" units. Smaller means
   /// more alike. Measurements missing from either side are skipped.
@@ -98,6 +141,11 @@ class RouteFeatures {
         'km': distanceKm,
         'min': durationMin,
         'n': movingSamples,
+        'gps': gpsAccuracyMean,
+        'head': headingChangeDegPerKm,
+        if (accelJerk != null) 'jerk': accelJerk,
+        'brakes': hardBrakesPerKm,
+        'smooth': smoothness,
       };
 
   factory RouteFeatures.fromJson(Map<dynamic, dynamic> j) => RouteFeatures(
@@ -113,5 +161,10 @@ class RouteFeatures {
         distanceKm: (j['km'] as num).toDouble(),
         durationMin: (j['min'] as num).toDouble(),
         movingSamples: (j['n'] as num).toInt(),
+        gpsAccuracyMean: (j['gps'] as num?)?.toDouble() ?? 0,
+        headingChangeDegPerKm: (j['head'] as num?)?.toDouble() ?? 0,
+        accelJerk: (j['jerk'] as num?)?.toDouble(),
+        hardBrakesPerKm: (j['brakes'] as num?)?.toDouble() ?? 0,
+        smoothness: (j['smooth'] as num?)?.toDouble() ?? 0,
       );
 }

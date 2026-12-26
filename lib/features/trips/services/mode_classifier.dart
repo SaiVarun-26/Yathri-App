@@ -32,10 +32,26 @@ class _Profile {
     required this.decel,
     required this.turns,
     required this.cv,
+    required this.heading,
+    required this.jerk,
+    required this.brakes,
+    required this.smooth,
   });
 
   /// Each pair is (typical value, spread).
-  final (double, double) median, p90, max, stops, stopShare, accel, decel, turns, cv;
+  final (double, double) median,
+      p90,
+      max,
+      stops,
+      stopShare,
+      accel,
+      decel,
+      turns,
+      cv,
+      heading,
+      jerk,
+      brakes,
+      smooth;
 }
 
 /// Works out how a journey was made from its movement, not from speed alone.
@@ -79,6 +95,10 @@ class ModeClassifier {
     decel: 0.5,
     turns: 0.5,
     cv: 0.4,
+    heading: 0.5,
+    jerk: 0.4,
+    brakes: 0.5,
+    smooth: 0.3,
   );
 
   static const Map<TransportMode, _Profile> _profiles = {
@@ -92,6 +112,10 @@ class ModeClassifier {
       decel: (0.3, 0.2),
       turns: (6.0, 4.0),
       cv: (0.25, 0.15),
+      heading: (620, 260),
+      jerk: (0.35, 0.2),
+      brakes: (0.1, 0.15),
+      smooth: (0.45, 0.15),
     ),
     TransportMode.running: _Profile(
       median: (9.5, 2.2),
@@ -103,6 +127,10 @@ class ModeClassifier {
       decel: (0.3, 0.2),
       turns: (3.0, 3.0),
       cv: (0.2, 0.1),
+      heading: (380, 160),
+      jerk: (0.3, 0.15),
+      brakes: (0.1, 0.15),
+      smooth: (0.55, 0.15),
     ),
     TransportMode.cycling: _Profile(
       median: (15.0, 3.5),
@@ -114,17 +142,25 @@ class ModeClassifier {
       decel: (0.6, 0.3),
       turns: (3.0, 3.0),
       cv: (0.3, 0.15),
+      heading: (320, 140),
+      jerk: (0.45, 0.2),
+      brakes: (0.4, 0.3),
+      smooth: (0.5, 0.15),
     ),
     TransportMode.bike: _Profile(
-      median: (30.0, 9.0),
-      p90: (44.0, 11.0),
-      max: (55.0, 14.0),
-      stops: (1.6, 1.3),
-      stopShare: (0.12, 0.1),
+      median: (28.0, 8.0),
+      p90: (42.0, 10.0),
+      max: (54.0, 13.0),
+      stops: (1.8, 1.3),
+      stopShare: (0.14, 0.1),
       accel: (1.5, 0.6),
       decel: (1.8, 0.7),
       turns: (2.5, 2.0),
       cv: (0.4, 0.15),
+      heading: (240, 100),
+      jerk: (0.7, 0.3),
+      brakes: (1.2, 0.8),
+      smooth: (0.55, 0.15),
     ),
     TransportMode.car: _Profile(
       median: (36.0, 14.0),
@@ -136,28 +172,40 @@ class ModeClassifier {
       decel: (1.5, 0.6),
       turns: (2.0, 2.0),
       cv: (0.5, 0.2),
+      heading: (150, 80),
+      jerk: (0.5, 0.25),
+      brakes: (1.0, 0.7),
+      smooth: (0.68, 0.15),
     ),
     TransportMode.auto: _Profile(
-      median: (23.0, 7.0),
-      p90: (36.0, 7.0),
-      max: (45.0, 8.0),
-      stops: (1.8, 1.3),
-      stopShare: (0.15, 0.1),
+      median: (22.0, 7.0),
+      p90: (34.0, 7.0),
+      max: (44.0, 8.0),
+      stops: (2.0, 1.3),
+      stopShare: (0.18, 0.1),
       accel: (0.9, 0.4),
       decel: (1.2, 0.5),
       turns: (4.0, 2.5),
       cv: (0.45, 0.15),
+      heading: (270, 110),
+      jerk: (0.7, 0.3),
+      brakes: (1.8, 1.0),
+      smooth: (0.5, 0.15),
     ),
     TransportMode.bus: _Profile(
-      median: (26.0, 8.0),
-      p90: (38.0, 10.0),
-      max: (50.0, 12.0),
-      stops: (2.8, 1.2),
-      stopShare: (0.25, 0.1),
+      median: (24.0, 8.0),
+      p90: (34.0, 9.0),
+      max: (46.0, 11.0),
+      stops: (2.2, 1.2),
+      stopShare: (0.2, 0.1),
       accel: (0.8, 0.3),
       decel: (1.0, 0.35),
       turns: (2.0, 2.0),
       cv: (0.5, 0.2),
+      heading: (140, 70),
+      jerk: (0.45, 0.2),
+      brakes: (0.9, 0.6),
+      smooth: (0.58, 0.15),
     ),
     // Metro rides look like trains; the user can correct to Metro.
     TransportMode.train: _Profile(
@@ -170,6 +218,10 @@ class ModeClassifier {
       decel: (0.6, 0.3),
       turns: (0.3, 0.6),
       cv: (0.35, 0.15),
+      heading: (30, 40),
+      jerk: (0.15, 0.15),
+      brakes: (0.1, 0.2),
+      smooth: (0.85, 0.1),
     ),
   };
 
@@ -195,11 +247,15 @@ class ModeClassifier {
     final speeds = <double>[]; // metres per second, one per segment
     final gaps = <double>[]; // seconds, one per segment
     final moving = <double>[];
+    final accuracies = <double>[];
     var distance = 0.0;
     var totalSeconds = 0.0;
     var stopSeconds = 0.0;
     var stopRun = 0.0;
     var stops = 0;
+    var headingChange = 0.0;
+    double? previousBearing;
+    TrackPoint? headingAnchor;
 
     for (var i = 1; i < route.length; i++) {
       final a = route[i - 1];
@@ -224,14 +280,31 @@ class ModeClassifier {
       totalSeconds += dt;
       speeds.add(v);
       gaps.add(dt);
+      if (b.accuracy > 0) accuracies.add(b.accuracy);
       if (v >= _movingMps) {
         distance += d;
         moving.add(v);
         if (stopRun >= _minStopSeconds) stops++;
         stopRun = 0;
+        // Bearing change over track sections of at least 25 m. Comparing
+        // every small fix would measure GPS wobble, not where the vehicle is
+        // going; a longer section also works when fixes are 1-second apart.
+        final anchor = headingAnchor;
+        if (anchor == null) {
+          headingAnchor = b;
+        } else if (GeoUtils.haversine(anchor.lat, anchor.lng, b.lat, b.lng) >= 25) {
+          final bearing = GeoUtils.bearing(anchor.lat, anchor.lng, b.lat, b.lng);
+          if (previousBearing != null) {
+            headingChange += GeoUtils.bearingDelta(bearing, previousBearing);
+          }
+          previousBearing = bearing;
+          headingAnchor = b;
+        }
       } else {
         stopSeconds += dt;
         stopRun += dt;
+        previousBearing = null;
+        headingAnchor = null;
       }
     }
 
@@ -244,19 +317,48 @@ class ModeClassifier {
     // Acceleration between neighbouring segments (skip long gaps).
     final accel = <double>[];
     final decel = <double>[];
+    final signedAccel = <(double, double)>[]; // (acceleration m/s², timestep s)
+    var hardBrakes = 0;
     for (var i = 1; i < speeds.length; i++) {
       if (gaps[i] > 10 || gaps[i - 1] > 10 || gaps[i] < 0.5 || gaps[i - 1] < 0.5) continue;
-      final a = (speeds[i] - speeds[i - 1]) / ((gaps[i] + gaps[i - 1]) / 2);
+      final step = (gaps[i] + gaps[i - 1]) / 2;
+      final a = (speeds[i] - speeds[i - 1]) / step;
+      signedAccel.add((a, step));
       if (a > 0.05) {
         accel.add(a);
       } else if (a < -0.05) {
         decel.add(-a);
+        if (a <= -2.5) hardBrakes++;
       }
     }
     accel.sort();
     decel.sort();
 
+    // Jerk: how abruptly acceleration itself changes. Human-powered travel and
+    // stop-go traffic are jerky; a cruising car or train is smooth.
+    double? jerk;
+    if (signedAccel.length >= 5) {
+      final deltas = <double>[];
+      for (var i = 1; i < signedAccel.length; i++) {
+        final dt = (signedAccel[i].$2 + signedAccel[i - 1].$2) / 2;
+        if (dt <= 0) continue;
+        deltas.add((signedAccel[i].$1 - signedAccel[i - 1].$1) / dt);
+      }
+      if (deltas.length >= 3) {
+        final jMean = deltas.reduce((a, b) => a + b) / deltas.length;
+        final jVar = deltas.fold(0.0, (a, v) => a + (v - jMean) * (v - jMean)) / deltas.length;
+        jerk = math.sqrt(jVar);
+      }
+    }
+
     final km = distance / 1000;
+    final cv = mean > 0 ? math.sqrt(variance) / mean : 0.0;
+    final gpsMean = accuracies.isEmpty ? 0.0 : accuracies.reduce((a, b) => a + b) / accuracies.length;
+
+    // 0..1: high when speed varies little and acceleration changes gently.
+    final jerkPenalty = jerk == null ? 0.0 : math.min(1.0, jerk / 1.5);
+    final smoothness = 1 / (1 + cv + jerkPenalty);
+
     return RouteFeatures(
       medianKmh: _percentile(kmh, 0.5),
       p90Kmh: _percentile(kmh, 0.9),
@@ -266,10 +368,15 @@ class ModeClassifier {
       accelP90: accel.length >= 5 ? _percentile(accel, 0.9) : null,
       decelP90: decel.length >= 5 ? _percentile(decel, 0.9) : null,
       turnsPerKm: _sharpTurnsPerKm(route, km),
-      speedCv: mean > 0 ? math.sqrt(variance) / mean : 0,
+      speedCv: cv,
       distanceKm: km,
       durationMin: route.last.time.difference(route.first.time).inSeconds / 60,
       movingSamples: moving.length,
+      gpsAccuracyMean: gpsMean,
+      headingChangeDegPerKm: (headingChange / km).clamp(0.0, 2000.0),
+      accelJerk: jerk,
+      hardBrakesPerKm: hardBrakes / km,
+      smoothness: smoothness.clamp(0.0, 1.0),
     );
   }
 
@@ -324,6 +431,14 @@ class ModeClassifier {
     } else if (f.movingSamples < 12) {
       confidence *= 0.75;
     }
+    // A poor GPS fix makes every measurement noisier, so say so.
+    if (f.gpsAccuracyMean > 60) {
+      confidence *= 0.55;
+    } else if (f.gpsAccuracyMean > 35) {
+      confidence *= 0.75;
+    } else if (f.gpsAccuracyMean > 20) {
+      confidence *= 0.9;
+    }
 
     return ModeClassification(
       probs.first.$1,
@@ -349,7 +464,11 @@ class ModeClassifier {
         term(p.accel, f.accelP90, _weights.accel) +
         term(p.decel, f.decelP90, _weights.decel) +
         term(p.turns, f.turnsPerKm, _weights.turns) +
-        term(p.cv, f.speedCv, _weights.cv);
+        term(p.cv, f.speedCv, _weights.cv) +
+        term(p.heading, f.headingChangeDegPerKm, _weights.heading) +
+        term(p.jerk, f.accelJerk, _weights.jerk) +
+        term(p.brakes, f.hardBrakesPerKm, _weights.brakes) +
+        term(p.smooth, f.smoothness, _weights.smooth);
   }
 
   /// How likely the mode is before looking at movement: how common it is,

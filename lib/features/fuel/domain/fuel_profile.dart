@@ -18,12 +18,38 @@ enum VehicleType {
   bool get hasCar => this == car || this == both;
 }
 
+/// What the vehicle runs on. Mileage and price are per litre, kilogram or
+/// kilowatt-hour, so the cost formula stays the same for every fuel.
+enum FuelType {
+  petrol('Petrol', 'L', 'litre', 105),
+  diesel('Diesel', 'L', 'litre', 92),
+  cng('CNG', 'kg', 'kg', 76),
+  electric('Electric', 'kWh', 'unit', 9);
+
+  const FuelType(this.label, this.unit, this.unitName, this.defaultPrice);
+
+  final String label;
+
+  /// Short unit after a number: L, kg or kWh.
+  final String unit;
+
+  /// Unit inside a sentence: "a litre", "a kg", "a unit".
+  final String unitName;
+
+  /// Typical Indian price for this fuel, used until the user enters theirs.
+  final double defaultPrice;
+
+  String get mileageUnit => 'km/$unit';
+  String get priceLabel => '₹ per $unitName';
+}
+
 /// The user's vehicles and fuel price. Defaults are typical Indian figures so
 /// the app is useful before any setup.
 @immutable
 class FuelProfile {
   const FuelProfile({
     this.vehicleType = VehicleType.both,
+    this.fuelType = FuelType.petrol,
     this.carKmpl = 14,
     this.bikeKmpl = 45,
     this.pricePerLitre = 105,
@@ -33,6 +59,7 @@ class FuelProfile {
   });
 
   final VehicleType vehicleType;
+  final FuelType fuelType;
   final double carKmpl;
   final double bikeKmpl;
   final double pricePerLitre;
@@ -44,47 +71,61 @@ class FuelProfile {
   /// True once the user has entered their own figures.
   final bool configured;
 
+  /// L, kg or kWh, for labels.
+  String get fuelUnit => fuelType.unit;
+
   FuelProfile copyWith({
     VehicleType? vehicleType,
+    FuelType? fuelType,
     double? carKmpl,
     double? bikeKmpl,
     double? pricePerLitre,
     int? serviceEveryKm,
     int? lastServiceMs,
     bool? configured,
-  }) =>
-      FuelProfile(
-        vehicleType: vehicleType ?? this.vehicleType,
-        carKmpl: carKmpl ?? this.carKmpl,
-        bikeKmpl: bikeKmpl ?? this.bikeKmpl,
-        pricePerLitre: pricePerLitre ?? this.pricePerLitre,
-        serviceEveryKm: serviceEveryKm ?? this.serviceEveryKm,
-        lastServiceMs: lastServiceMs ?? this.lastServiceMs,
-        configured: configured ?? this.configured,
-      );
+  }) => FuelProfile(
+    vehicleType: vehicleType ?? this.vehicleType,
+    fuelType: fuelType ?? this.fuelType,
+    carKmpl: carKmpl ?? this.carKmpl,
+    bikeKmpl: bikeKmpl ?? this.bikeKmpl,
+    pricePerLitre: pricePerLitre ?? this.pricePerLitre,
+    serviceEveryKm: serviceEveryKm ?? this.serviceEveryKm,
+    lastServiceMs: lastServiceMs ?? this.lastServiceMs,
+    configured: configured ?? this.configured,
+  );
 }
 
 @immutable
 class MaintenanceStatus {
-  const MaintenanceStatus({required this.kmSinceService, required this.intervalKm});
+  const MaintenanceStatus({
+    required this.kmSinceService,
+    required this.intervalKm,
+  });
 
   final double kmSinceService;
   final int intervalKm;
 
   bool get due => kmSinceService >= intervalKm;
   double get fraction => (kmSinceService / intervalKm).clamp(0.0, 1.0);
-  double get kmLeft => (intervalKm - kmSinceService).clamp(0.0, double.infinity);
+  double get kmLeft =>
+      (intervalKm - kmSinceService).clamp(0.0, double.infinity);
 }
 
 /// Fuel used and spent over one period.
 @immutable
 class FuelPeriod {
-  const FuelPeriod({required this.costInr, required this.litres, required this.km});
+  const FuelPeriod({
+    required this.costInr,
+    required this.amount,
+    required this.km,
+  });
 
-  static const zero = FuelPeriod(costInr: 0, litres: 0, km: 0);
+  static const zero = FuelPeriod(costInr: 0, amount: 0, km: 0);
 
   final double costInr;
-  final double litres;
+
+  /// Fuel used, in the profile's unit (litres, kilograms or kWh).
+  final double amount;
 
   /// Distance driven or ridden in your own vehicle.
   final double km;
@@ -116,27 +157,37 @@ class FuelSummary {
 
   /// How this month's fuel spend compares with the same days last month:
   /// +0.2 means 20% more. Null when there is nothing to compare.
-  double? get monthTrend =>
-      lastMonthSoFar.costInr < 20 || month.costInr <= 0 ? null : month.costInr / lastMonthSoFar.costInr - 1;
+  double? get monthTrend => lastMonthSoFar.costInr < 20 || month.costInr <= 0
+      ? null
+      : month.costInr / lastMonthSoFar.costInr - 1;
 
   /// Bus, auto and taxi fares this month. Not fuel, but money out.
   final double monthFaresInr;
 
-  factory FuelSummary.of(Iterable<Trip> trips, FuelProfile profile, DateTime now) {
+  factory FuelSummary.of(
+    Iterable<Trip> trips,
+    FuelProfile profile,
+    DateTime now,
+  ) {
     final list = trips.toList();
     final dayStart = DateRanges.startOfDay(now);
     final weekStart = DateRanges.startOfWeek(now);
     final monthStart = DateRanges.startOfMonth(now);
     final yearStart = DateTime(now.year);
 
-    FuelPeriod period(DateTime from) =>
-        FuelCalculator.period(list.where((t) => !t.startTime.isBefore(from)), profile);
+    FuelPeriod period(DateTime from) => FuelCalculator.period(
+      list.where((t) => !t.startTime.isBefore(from)),
+      profile,
+    );
 
     final prevStart = DateTime(now.year, now.month - 1);
     var prevCut = prevStart.add(now.difference(monthStart));
     if (prevCut.isAfter(monthStart)) prevCut = monthStart;
     final lastMonthSoFar = FuelCalculator.period(
-      list.where((t) => !t.startTime.isBefore(prevStart) && t.startTime.isBefore(prevCut)),
+      list.where(
+        (t) =>
+            !t.startTime.isBefore(prevStart) && t.startTime.isBefore(prevCut),
+      ),
       profile,
     );
 
@@ -148,15 +199,17 @@ class FuelSummary {
       year: period(yearStart),
       allTime: FuelCalculator.period(list, profile),
       lastMonthSoFar: lastMonthSoFar,
-      monthFaresInr: monthTrips.where((t) => !t.mode.usesOwnFuel).fold(0.0, (a, t) => a + t.costInr),
+      monthFaresInr: monthTrips
+          .where((t) => !t.mode.usesOwnFuel)
+          .fold(0.0, (a, t) => a + t.costInr),
     );
   }
 }
 
 abstract final class FuelCalculator {
-  /// Litres burned by a car or bike trip: distance divided by mileage.
+  /// Fuel used by a car or bike trip: distance divided by mileage.
   /// Zero for other modes.
-  static double litres(Trip t, FuelProfile p) {
+  static double fuelUsed(Trip t, FuelProfile p) {
     return switch (t.mode) {
       TransportMode.car => t.distanceKm / p.carKmpl,
       TransportMode.bike => t.distanceKm / p.bikeKmpl,
@@ -164,8 +217,9 @@ abstract final class FuelCalculator {
     };
   }
 
-  /// Fuel spend for one trip: litres used times the price per litre.
-  static double fuelCost(Trip t, FuelProfile p) => litres(t, p) * p.pricePerLitre;
+  /// Fuel spend for one trip: fuel used times the price per unit.
+  static double fuelCost(Trip t, FuelProfile p) =>
+      fuelUsed(t, p) * p.pricePerLitre;
 
   /// What a trip cost the traveller: fuel from the profile for own vehicles,
   /// the estimated fare otherwise.
@@ -180,15 +234,15 @@ abstract final class FuelCalculator {
 
   static FuelPeriod period(Iterable<Trip> trips, FuelProfile p) {
     var cost = 0.0;
-    var litres = 0.0;
+    var amount = 0.0;
     var km = 0.0;
     for (final t in trips) {
       if (!t.mode.usesOwnFuel) continue;
-      litres += FuelCalculator.litres(t, p);
+      amount += FuelCalculator.fuelUsed(t, p);
       cost += fuelCost(t, p);
       km += t.distanceKm;
     }
-    return FuelPeriod(costInr: cost, litres: litres, km: km);
+    return FuelPeriod(costInr: cost, amount: amount, km: km);
   }
 
   /// Distance driven or ridden in own vehicles since the last service.
@@ -196,7 +250,10 @@ abstract final class FuelCalculator {
     final since = p.lastServiceMs;
     if (!p.configured || p.serviceEveryKm <= 0 || since == null) return null;
     final km = trips
-        .where((t) => t.mode.usesOwnFuel && t.startTime.millisecondsSinceEpoch >= since)
+        .where(
+          (t) =>
+              t.mode.usesOwnFuel && t.startTime.millisecondsSinceEpoch >= since,
+        )
         .fold<double>(0, (a, t) => a + t.distanceKm);
     return MaintenanceStatus(kmSinceService: km, intervalKm: p.serviceEveryKm);
   }

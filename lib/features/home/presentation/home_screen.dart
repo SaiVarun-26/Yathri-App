@@ -47,7 +47,9 @@ class HomeScreen extends ConsumerWidget {
         color: AppColors.forest,
         onRefresh: () => ref.read(tripsProvider.notifier).importPending(),
         child: ListView(
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
           children: [
             Text(Fmt.greeting(now), style: theme.textTheme.bodySmall),
@@ -58,7 +60,9 @@ class HomeScreen extends ConsumerWidget {
             AnimatedSize(
               duration: const Duration(milliseconds: 400),
               curve: Curves.easeOutCubic,
-              child: tracking.phase == TrackingPhase.travelling && tracking.livePosition != null
+              child:
+                  tracking.phase == TrackingPhase.travelling &&
+                      tracking.livePosition != null
                   ? Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: ClipRRect(
@@ -76,8 +80,14 @@ class HomeScreen extends ConsumerWidget {
                     )
                   : const SizedBox(width: double.infinity),
             ),
-            for (final a in alerts.take(2)) ...[const SizedBox(height: 16), _AlertCard(alert: a)],
-            for (final r in reminders) ...[const SizedBox(height: 16), _ReminderCard(reminder: r)],
+            for (final a in alerts.take(2)) ...[
+              const SizedBox(height: 16),
+              _AlertCard(alert: a),
+            ],
+            for (final r in reminders) ...[
+              const SizedBox(height: 16),
+              _ReminderCard(reminder: r),
+            ],
             if (maintenance != null && maintenance.fraction >= 0.9) ...[
               const SizedBox(height: 16),
               _MaintenanceCard(
@@ -90,37 +100,183 @@ class HomeScreen extends ConsumerWidget {
               ),
             ],
             const SectionHeader('Today'),
-            SoftCard(child: StatGrid(rowGap: 18, tiles: [
-              (Fmt.km(summary.today.distanceKm), 'Distance'),
-              (_time(summary.today.duration), 'Travel time'),
-              if (showFuel) (Fmt.rupees(fuel.today.costInr), 'Fuel spent'),
-              ('${summary.today.tripCount}', summary.today.tripCount == 1 ? 'Trip completed' : 'Trips completed'),
-            ])),
+            SoftCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              Fmt.km(summary.today.distanceKm),
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                fontSize: 30,
+                              ),
+                            ),
+                            Text(
+                              'travelled today',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Flexible(
+                        child: Pill(
+                          _trendLabel(summary.dayTrend, 'yesterday'),
+                          color: _trendColor(summary.dayTrend),
+                          background: _trendColor(summary.dayTrend)
+                              .withValues(alpha: 0.12),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  StatGrid(
+                    rowGap: 18,
+                    tiles: [
+                      (_time(summary.today.duration), 'Travel time'),
+                      (_time(summary.trafficToday), 'Stuck in traffic'),
+                      (
+                        '${summary.today.tripCount}',
+                        summary.today.tripCount == 1 ? 'Trip' : 'Trips',
+                      ),
+                      if (showFuel)
+                        (Fmt.rupees(fuel.today.costInr), 'Fuel spent'),
+                      (
+                        summary.ecoScoreToday == null
+                            ? '–'
+                            : '${summary.ecoScoreToday}',
+                        'Green score today',
+                      ),
+                    ],
+                  ),
+                  if (summary.mostVisitedPlace != null) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.place_rounded,
+                          size: 18,
+                          color: AppColors.forest,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Visited most this month: ${summary.mostVisitedPlace}.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (summary.streakDays >= 2) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 18,
+                          color: AppColors.terracotta,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${summary.streakDays}-day green streak — no car, bike or auto.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
             const SectionHeader('This week'),
-            SoftCard(child: StatGrid(rowGap: 18, tiles: [
-              (Fmt.km(week.distanceKm), 'Distance'),
-              (_time(week.duration), 'Travel time'),
-              if (showFuel) (Fmt.rupees(fuel.week.costInr), 'Fuel spent'),
-              (week.dominantMode?.label ?? '–', 'Most used'),
-            ])),
+            SoftCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _trendLabel(
+                            summary.weekTrend,
+                            'last week at this point',
+                          ),
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                      ),
+                      if (summary.weekTrend != null)
+                        Icon(
+                          summary.weekTrend! >= 0
+                              ? Icons.trending_up_rounded
+                              : Icons.trending_down_rounded,
+                          size: 20,
+                          color: _trendColor(summary.weekTrend),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  StatGrid(
+                    rowGap: 18,
+                    tiles: [
+                      (Fmt.km(week.distanceKm), 'Distance'),
+                      (_time(week.duration), 'Travel time'),
+                      if (showFuel)
+                        (Fmt.rupees(fuel.week.costInr), 'Fuel spent'),
+                      (week.dominantMode?.label ?? '–', 'Most used'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
             const SectionHeader('This month'),
-            SoftCard(child: StatGrid(rowGap: 18, tiles: [
-              (Fmt.km(summary.month.distanceKm), 'Kilometres'),
-              ('${summary.month.tripCount}', 'Trips'),
-              if (showFuel) (Fmt.rupees(fuel.month.costInr), 'Fuel cost'),
-              (_time(summary.avgDailyTravel), 'Daily travel time'),
-            ])),
+            SoftCard(
+              child: StatGrid(
+                rowGap: 18,
+                tiles: [
+                  (Fmt.km(summary.month.distanceKm), 'Kilometres'),
+                  ('${summary.month.tripCount}', 'Trips'),
+                  (Fmt.rupees(summary.moneyThisMonth), 'Money spent'),
+                  if (showFuel) (Fmt.rupees(fuel.month.costInr), 'Fuel cost'),
+                  (_time(summary.avgDailyTravel), 'Average day'),
+                  (
+                    Fmt.km(
+                      summary.month.distanceKm /
+                          (summary.month.tripCount == 0
+                              ? 1
+                              : summary.month.tripCount),
+                    ),
+                    'Average trip',
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 16),
             const _InsightCard(),
             if (loading && today.isEmpty)
-              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
             else if (today.isNotEmpty) ...[
               const SectionHeader('Trips today'),
-              for (final t in today) ...[TripCard(trip: t), const SizedBox(height: 12)],
+              for (final t in today) ...[
+                TripCard(trip: t),
+                const SizedBox(height: 12),
+              ],
             ] else ...[
               const SizedBox(height: 16),
-              Text('No trips yet today. Go about your day and they will appear here.',
-                  style: theme.textTheme.bodySmall, textAlign: TextAlign.center),
+              Text(
+                'No trips yet today. Go about your day and they will appear here.',
+                style: theme.textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
             ],
           ],
         ),
@@ -128,7 +284,20 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  static String _time(Duration d) => d.inSeconds < 30 ? '0 min' : Fmt.duration(d);
+  static String _time(Duration d) =>
+      d.inSeconds < 30 ? '0 min' : Fmt.duration(d);
+
+  static String _trendLabel(double? trend, String against) {
+    if (trend == null) return 'No travel $against';
+    final pct = (trend.abs() * 100).round();
+    if (pct < 3) return 'About the same as $against';
+    return '${trend > 0 ? '+' : '−'}$pct% vs $against';
+  }
+
+  static Color _trendColor(double? trend) {
+    if (trend == null || trend.abs() < 0.03) return AppColors.inkMuted;
+    return trend > 0 ? AppColors.terracotta : AppColors.forest;
+  }
 }
 
 class _InsightCard extends ConsumerWidget {
@@ -150,19 +319,29 @@ class _InsightCard extends ConsumerWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                  color: AppColors.gold.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(14)),
+                color: AppColors.gold.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: Icon(insightIcon(insight.kind), color: AppColors.gold),
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('GOOD TO KNOW',
-                    style: theme.textTheme.bodySmall?.copyWith(letterSpacing: 1.2, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                Text(insight.title, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text(insight.body, style: theme.textTheme.bodySmall),
-              ]),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'GOOD TO KNOW',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(insight.title, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(insight.body, style: theme.textTheme.bodySmall),
+                ],
+              ),
             ),
           ],
         ),
@@ -172,7 +351,11 @@ class _InsightCard extends ConsumerWidget {
 }
 
 class _MaintenanceCard extends StatelessWidget {
-  const _MaintenanceCard({required this.kmSince, required this.due, required this.onServiced});
+  const _MaintenanceCard({
+    required this.kmSince,
+    required this.due,
+    required this.onServiced,
+  });
   final double kmSince;
   final bool due;
   final VoidCallback onServiced;
@@ -183,18 +366,28 @@ class _MaintenanceCard extends StatelessWidget {
     return SoftCard(
       color: AppColors.terracottaSoft,
       padding: const EdgeInsets.all(16),
-      child: Row(children: [
-        const Icon(Icons.build_circle_rounded, color: AppColors.terracotta),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(due ? 'Service is due' : 'Service due soon', style: theme.textTheme.titleMedium),
-            Text('${kmSince.round()} km driven or ridden since your last service.',
-                style: theme.textTheme.bodySmall),
-          ]),
-        ),
-        TextButton(onPressed: onServiced, child: const Text('Done')),
-      ]),
+      child: Row(
+        children: [
+          const Icon(Icons.build_circle_rounded, color: AppColors.terracotta),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  due ? 'Service is due' : 'Service due soon',
+                  style: theme.textTheme.titleMedium,
+                ),
+                Text(
+                  '${kmSince.round()} km driven or ridden since your last service.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onServiced, child: const Text('Done')),
+        ],
+      ),
     );
   }
 }
@@ -214,16 +407,21 @@ class _ReminderCard extends StatelessWidget {
     return SoftCard(
       color: AppColors.goldSoft,
       padding: const EdgeInsets.all(16),
-      child: Row(children: [
-        Icon(icon, color: AppColors.gold),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(reminder.title, style: theme.textTheme.titleMedium),
-            Text(reminder.body, style: theme.textTheme.bodySmall),
-          ]),
-        ),
-      ]),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.gold),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(reminder.title, style: theme.textTheme.titleMedium),
+                Text(reminder.body, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -245,16 +443,26 @@ class _AlertCard extends StatelessWidget {
     return SoftCard(
       color: AppColors.terracottaSoft,
       padding: const EdgeInsets.all(16),
-      child: Row(children: [
-        Icon(icon, color: AppColors.terracotta),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(alert.title, style: theme.textTheme.titleMedium),
-            Text(alert.message, style: theme.textTheme.bodySmall, maxLines: 3, overflow: TextOverflow.ellipsis),
-          ]),
-        ),
-      ]),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.terracotta),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(alert.title, style: theme.textTheme.titleMedium),
+                Text(
+                  alert.message,
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
