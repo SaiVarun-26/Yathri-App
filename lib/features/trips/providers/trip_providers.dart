@@ -36,6 +36,12 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
   StreamSubscription<bool>? _connectionSub;
   bool _syncing = false;
 
+  /// Trips being uploaded, and trips the user has deleted. An upload can take
+  /// half a minute, and a trip can be corrected, deleted or picked up again by
+  /// another retry in the meantime.
+  final _uploading = <String>{};
+  final _deleted = <String>{};
+
   @override
   Future<List<Trip>> build() async {
     final repo = ref.watch(tripRepositoryProvider);
@@ -88,7 +94,7 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
     try {
       await _ensureAuth(retry: true);
       final merged = await ref.read(tripRepositoryProvider).sync();
-      if (merged != null) state = AsyncData(merged);
+      if (merged != null) state = AsyncData(_merge(merged, onlyIfNewer: true));
       await retryPendingShares();
     } catch (e) {
       debugPrint('Sync failed, will retry on reconnect: $e');
@@ -109,7 +115,7 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
       // (their vehicles and past corrections). Already on disk either way, so
       // publish to the UI immediately.
       final added = await ref.read(modeRefinerProvider).refine(detected);
-      state = AsyncData(_merge(state.value ?? const [], added));
+      state = AsyncData(_merge(added));
       await _shareAndQueue(added, logKept: true);
     } catch (e) {
       debugPrint('Importing detected trips failed: $e');
@@ -130,13 +136,15 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
   }
 
   Future<void> _shareAndQueue(List<Trip> trips, {required bool logKept}) async {
-    final repo = ref.read(tripRepositoryProvider);
     final settings = await _settings();
     final session = await _ensureAuth();
     final sharing = ref.read(governmentSharingServiceProvider);
 
-    for (final trip in trips) {
-      var result = trip;
+    for (final waiting in trips) {
+      final trip = _current(waiting.id);
+      if (trip == null || (trip.sharedWithGovernment && !logKept)) continue;
+      if (!_uploading.add(trip.id)) continue;
+      var shared = trip.sharedWithGovernment;
       try {
         // Only trips that began after consent are eligible; needs a signed-in cloud session.
         final eligible = (settings?.shareAnonymously ?? false) &&
@@ -144,14 +152,32 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
             trip.startTime.millisecondsSinceEpoch >= (settings?.consentSinceMs ?? 0);
         final outcome = await sharing.process(trip, consented: eligible, logKept: logKept);
         ref.read(transparencyProvider.notifier).replace(outcome.logs);
-        result = outcome.trip;
+        shared = outcome.trip.sharedWithGovernment;
       } catch (e) {
         debugPrint('Sharing step failed for ${trip.id}: $e');
+      } finally {
+        _uploading.remove(trip.id);
       }
-      // Saves locally and queues the private cloud copy (offline-safe).
-      await repo.save(result);
-      state = AsyncData(_merge(state.value ?? const [], [result]));
+      // Start from the trip as it is now, not as it was before the upload.
+      final latest = _current(trip.id);
+      if (latest == null) continue;
+      await _put(shared == latest.sharedWithGovernment ? latest : latest.copyWith(sharedWithGovernment: shared));
     }
+  }
+
+  Trip? _current(String id) {
+    if (_deleted.contains(id)) return null;
+    for (final t in state.value ?? const <Trip>[]) {
+      if (t.id == id) return t;
+    }
+    return null;
+  }
+
+  /// Shows [trip], then saves it and queues the private cloud copy
+  /// (offline-safe). In that order, so nothing ever builds on an older version.
+  Future<void> _put(Trip trip) async {
+    state = AsyncData(_merge([trip]));
+    await ref.read(tripRepositoryProvider).save(trip);
   }
 
   /// User correction of the detected mode. Recomputes cost.
@@ -159,26 +185,38 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
     // Keep the movement signature of this journey with the right answer, so
     // similar journeys are recognised better next time.
     await ref.read(modeRefinerProvider).recordCorrection(trip, mode);
-    final updated = trip.copyWith(
+    final latest = _current(trip.id);
+    if (latest == null) return;
+    await _put(latest.copyWith(
       mode: mode,
       modeConfidence: 1,
       costInr: mode.estimateCost(trip.distanceKm),
       userCorrectedMode: true,
-    );
-    await ref.read(tripRepositoryProvider).save(updated);
-    state = AsyncData(_merge(state.value ?? const [], [updated]));
+    ));
   }
 
   Future<void> delete(Trip trip) async {
+    forget([trip.id]);
     await ref.read(tripRepositoryProvider).delete(trip.id);
-    state = AsyncData((state.value ?? const <Trip>[]).where((t) => t.id != trip.id).toList());
   }
 
-  List<Trip> _merge(List<Trip> base, List<Trip> changes) {
-    final byId = {for (final t in base) t.id: t};
+  /// Takes trips off the screen for good. An upload that is still running
+  /// cannot bring them back.
+  void forget(Iterable<String> ids) {
+    _deleted.addAll(ids);
+    state = AsyncData(_merge(const []));
+  }
+
+  /// The trips on screen with [changes] added, newest first. What is on screen
+  /// may be ahead of storage, so a sync only brings in versions that are newer.
+  List<Trip> _merge(Iterable<Trip> changes, {bool onlyIfNewer = false}) {
+    final byId = {for (final t in state.value ?? const <Trip>[]) t.id: t};
     for (final t in changes) {
+      final mine = byId[t.id];
+      if (onlyIfNewer && mine != null && !t.updatedAt.isAfter(mine.updatedAt)) continue;
       byId[t.id] = t;
     }
+    _deleted.forEach(byId.remove);
     return byId.values.toList()..sort((a, b) => b.startTime.compareTo(a.startTime));
   }
 }
