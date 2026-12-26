@@ -24,6 +24,8 @@ class AdvisoriesPage extends ConsumerWidget {
       const SizedBox(height: 8),
       if (alerts.hasError)
         PortalPanel(child: Text('Could not load advisories. Check your connection.', style: theme.textTheme.bodyMedium))
+      else if (!alerts.hasValue)
+        PortalPanel(child: Text('Loading advisories…', style: theme.textTheme.bodyMedium))
       else if (active.isEmpty)
         PortalPanel(child: Text('No advisories are active.', style: theme.textTheme.bodyMedium))
       else
@@ -104,8 +106,10 @@ class _ComposerState extends ConsumerState<_Composer> {
         message: _message.text.trim(),
         expiresAt: DateTime.now().add(_durations[_duration]!),
       );
-      _title.clear();
-      _message.clear();
+      if (mounted) {
+        _title.clear();
+        _message.clear();
+      }
       messenger.showSnackBar(const SnackBar(content: Text('Advisory published.')));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(

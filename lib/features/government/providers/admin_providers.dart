@@ -20,6 +20,9 @@ import '../domain/travel_totals.dart';
 /// True when the portal is showing synthetic data instead of the backend.
 final adminDemoModeProvider = Provider<bool>((ref) => false);
 
+/// The database behind the portal.
+final portalDatabaseProvider = Provider<FirebaseDatabase>((ref) => FirebaseDatabase.instance);
+
 /// The signed-in officer. Data providers watch this, so signing in as someone
 /// else always starts a fresh read instead of keeping the previous result.
 final adminUserProvider = StreamProvider<User?>((ref) {
@@ -53,6 +56,9 @@ class TrafficFilterNotifier extends Notifier<TrafficFilter> {
   void setWindow(DateWindow window) => state = state.withWindow(window);
   void setCustomDates(DateTime from, DateTime to) =>
       state = state.withWindow(DateWindow.custom, from: from, to: to);
+
+  /// All of today, as the Home page counts it.
+  void showToday() => state = const TrafficFilter(window: DateWindow.today);
 }
 
 final trafficFilterProvider =
@@ -77,14 +83,19 @@ final recentSnapshotProvider = StreamProvider<GovSnapshot>((ref) {
   }
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
   final today = ref.watch(portalHourProvider.select((h) => DateTime(h.year, h.month, h.day)));
-  return GovTripReader(FirebaseDatabase.instance).watch(from: const TrafficFilter().range(today).$1);
+  return GovTripReader(ref.watch(portalDatabaseProvider)).watch(from: const TrafficFilter().range(today).$1);
 });
 
 /// Trips for a custom range of dates, which may be older than 30 days.
 final _customSnapshotProvider = StreamProvider.family<GovSnapshot, (DateTime, DateTime)>((ref, dates) {
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
-  return GovTripReader(FirebaseDatabase.instance).watch(from: dates.$1, to: dates.$2);
+  return GovTripReader(ref.watch(portalDatabaseProvider)).watch(from: dates.$1, to: dates.$2);
 });
+
+/// Reads the trips again after an error.
+void reloadTrips(WidgetRef ref) => ref
+  ..invalidate(recentSnapshotProvider)
+  ..invalidate(_customSnapshotProvider);
 
 /// The trips behind the current filter.
 final adminSnapshotProvider = Provider<AsyncValue<GovSnapshot>>((ref) {
@@ -208,7 +219,7 @@ final monthlyTrendProvider =
     year = GovSnapshot(trips: DemoData.generate(days: today.difference(from).inDays + 1), receivedAt: today);
   } else {
     if (ref.watch(adminUserProvider).value == null) return (months: const <(DateTime, TravelTotals)>[], truncated: false);
-    year = await GovTripReader(FirebaseDatabase.instance).load(from: from);
+    year = await GovTripReader(ref.watch(portalDatabaseProvider)).load(from: from);
   }
   return (months: monthlyTotals(year.trips, CongestionModel.learn(year.trips)), truncated: year.truncated);
 });
@@ -216,17 +227,17 @@ final monthlyTrendProvider =
 /// True while connected, false while the connection is down.
 final portalConnectionProvider = StreamProvider<bool>((ref) {
   if (ref.watch(adminDemoModeProvider)) return Stream.value(true);
-  return GovTripReader(FirebaseDatabase.instance).connection();
+  return GovTripReader(ref.watch(portalDatabaseProvider)).connection();
 });
 
 // Public advisories -------------------------------------------------------
 
 final advisoriesPublisherProvider = Provider<AlertsPublisher?>(
-  (ref) => ref.watch(adminDemoModeProvider) ? null : FirebaseAlertsRepository(FirebaseDatabase.instance),
+  (ref) => ref.watch(adminDemoModeProvider) ? null : FirebaseAlertsRepository(ref.watch(portalDatabaseProvider)),
 );
 
 final advisoriesProvider = StreamProvider<List<LocalAlert>>((ref) {
   if (ref.watch(adminDemoModeProvider)) return Stream.value(const []);
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
-  return FirebaseAlertsRepository(FirebaseDatabase.instance).watch();
+  return FirebaseAlertsRepository(ref.watch(portalDatabaseProvider)).watch();
 });

@@ -19,4 +19,15 @@ void main() {
     expect(all.where((l) => l.kind == TransparencyKind.keptOnDevice), hasLength(100));
     expect(all.first.time, DateTime(2026, 1, 1, 0, 159));
   });
+
+  test('two uploads that finish together are both recorded', () async {
+    SharedPreferences.setMockInitialValues({});
+    final log = TransparencyRepository();
+    await Future.wait([
+      for (final id in ['a', 'b'])
+        log.add(TransparencyLog(
+            id: id, time: DateTime(2026), kind: TransparencyKind.sharedAnonymous, title: '', detail: '')),
+    ]);
+    expect(await log.load(), hasLength(2));
+  });
 }

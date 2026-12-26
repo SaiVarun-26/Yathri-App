@@ -119,9 +119,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                   'Check your connection, and that this account still has admin access.',
             ),
             OutlinedButton(
-              onPressed: () => ref
-                ..invalidate(recentSnapshotProvider)
-                ..invalidate(adminSnapshotProvider),
+              onPressed: () => reloadTrips(ref),
               child: const Text('Try again'),
             ),
             const SizedBox(height: 24),
@@ -132,6 +130,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     if (_section == _Section.home) {
       return PortalHomePage(
         onOpenDistrict: (d) {
+          // The list counts today, so the map opens on today as well.
+          ref.read(trafficFilterProvider.notifier).showToday();
           ref.read(selectedDistrictProvider.notifier).select(d);
           _open(_Section.map);
         },

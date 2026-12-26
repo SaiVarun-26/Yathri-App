@@ -12,8 +12,9 @@ class TransparencyRepository {
   static const _maxUploads = 3000;
   static const _maxNotes = 100;
 
-  Future<List<TransparencyLog>> load() async {
-    final prefs = await SharedPreferences.getInstance();
+  Future<List<TransparencyLog>> load() async => _read(await SharedPreferences.getInstance());
+
+  List<TransparencyLog> _read(SharedPreferences prefs) {
     final raw = prefs.getString(_key);
     if (raw == null) return [];
     try {
@@ -25,12 +26,13 @@ class TransparencyRepository {
   }
 
   Future<List<TransparencyLog>> add(TransparencyLog log) async {
-    final current = await load();
-    final all = [log, ...current];
+    final prefs = await SharedPreferences.getInstance();
+    // Read and written in one go, so two uploads that finish together are
+    // both recorded.
+    final all = [log, ..._read(prefs)];
     bool upload(TransparencyLog l) => l.kind == TransparencyKind.sharedAnonymous;
     final next = [...all.where(upload).take(_maxUploads), ...all.where((l) => !upload(l)).take(_maxNotes)]
       ..sort((a, b) => b.time.compareTo(a.time));
-    final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_key, jsonEncode(next.map((l) => l.toJson()).toList()));
     return next;
   }
