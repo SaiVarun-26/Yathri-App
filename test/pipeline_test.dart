@@ -2,13 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yathri/features/alerts/data/firebase_alerts_repository.dart';
 import 'package:yathri/features/alerts/domain/local_alert.dart';
-import 'package:yathri/features/government/data/active_phones.dart';
 import 'package:yathri/features/government/data/gov_trip_reader.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
 import 'package:yathri/features/government/domain/daily_overview.dart';
 import 'package:yathri/features/government/domain/district.dart';
 import 'package:yathri/features/government/domain/district_traffic.dart';
-import 'package:yathri/features/government/services/active_day_counter.dart';
 import 'package:yathri/features/government/services/government_sharing_service.dart';
 import 'package:yathri/features/rewards/data/offers_repository.dart';
 import 'package:yathri/features/transparency/data/transparency_repository.dart';
@@ -30,7 +28,6 @@ void main() {
   GovernmentSharingService phone() => GovernmentSharingService(
         transparency: TransparencyRepository(),
         uploader: FirebaseGovTripUploader(db),
-        counter: ActiveDayCounter(FirebaseActivePhones(db)),
       );
 
   test('a trip travels from the phone to the dashboard', () async {
@@ -65,16 +62,7 @@ void main() {
       'hour': DateTime.utc(2026, 12, 27, 3, 30).millisecondsSinceEpoch,
       'durationMin': 20,
     });
-    expect(db.writes, hasLength(2), reason: 'the trip, and one added to the daily total');
-    expect(db.writes.last.$1, 'gov/active/20261227');
-  });
-
-  test('a phone is counted once a day however many trips it shares', () async {
-    final first = await phone().process(trip(), consented: true);
-    await phone().process(trip(), consented: true);
-    await phone().process(trip(start: DateTime.utc(2026, 12, 28, 4)), consented: true);
-    expect(await FirebaseActivePhones(db).watch().first, {DateTime(2026, 12, 27): 1, DateTime(2026, 12, 28): 1});
-    expect(first.logs.map((l) => l.title), contains('Counted once for 27 Dec'));
+    expect(db.writes, hasLength(1));
   });
 
   test('nothing is sent without consent', () async {

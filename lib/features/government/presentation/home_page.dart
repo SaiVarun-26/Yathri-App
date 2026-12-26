@@ -22,16 +22,10 @@ class PortalHomePage extends ConsumerWidget {
     final overview = ref.watch(dailyOverviewProvider).value;
     if (overview == null) return const Center(child: CircularProgressIndicator());
     final now = ref.watch(portalHourProvider);
-    final phones = ref.watch(activePhonesProvider).value ?? const {};
     final today = overview.today;
     final before = overview.yesterday;
     final worst = overview.mostCongested;
-    final onDuty = ref.watch(districtTodayProvider);
-
-    int? activeOn(int back) {
-      final n = phones[DateTime(now.year, now.month, now.day - back)] ?? 0;
-      return n < 5 ? null : n;
-    }
+    final tripsToday = ref.watch(districtTodayProvider);
 
     return PortalPage(name: 'home', children: [
       Text(DateFormat('EEEE d MMMM').format(now), style: theme.textTheme.headlineMedium),
@@ -47,10 +41,9 @@ class PortalHomePage extends ConsumerWidget {
             note: _change(today.trips.toDouble(), before.trips.toDouble()),
           ),
           PortalFigure(
-            value: activeOn(0) == null ? 'Under 5' : formatCount(activeOn(0)!),
-            label: 'Active users today',
-            note: 'Phones that shared a trip. ${activeOn(1) == null ? '' : 'All of yesterday: ${formatCount(activeOn(1)!)}'}'
-                .trim(),
+            value: '${tripsToday.values.where((n) => n > 0).length} of ${District.all.length}',
+            label: 'District coverage',
+            note: 'Districts with 5 or more trips today',
           ),
           PortalFigure(
             value: today.delay == null ? '–' : '${(today.delay! * 100).round()}',
@@ -115,7 +108,7 @@ class PortalHomePage extends ConsumerWidget {
       const PortalHeading('Busiest districts today', note: 'Select one to see its heatmap.'),
       PortalPanel(
         padding: EdgeInsets.zero,
-        child: _Busiest(today: onDuty, onOpen: onOpenDistrict),
+        child: _Busiest(today: tripsToday, onOpen: onOpenDistrict),
       ),
     ]);
   }

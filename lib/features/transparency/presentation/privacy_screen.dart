@@ -234,7 +234,6 @@ class _Ledger extends StatelessWidget {
           'Distance, rounded to 0.5 km',
           'Duration, rounded to 5 minutes',
           'Date and hour of travel, never the exact time',
-          'One count per day that a phone shared trips, with no ID',
         ])
           row(Icons.check_circle_rounded, AppColors.forest, t),
         const SizedBox(height: 10),
