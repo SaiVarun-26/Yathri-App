@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/zone.dart';
 import 'anonymous_trip_summary.dart';
+import 'tamil_nadu.dart';
 
 @immutable
 class OdPair {
@@ -75,14 +76,14 @@ class MobilitySummary {
   final List<int> peakHours;
   final List<Recommendation> recommendations;
 
-  /// Cells hidden because they had fewer than k trips.
+  /// Groups hidden because they had fewer than k trips.
   final int suppressedCells;
 }
 
 /// Pure aggregation over anonymous summaries.
 ///
-/// Enforces k-anonymity: any zone or origin–destination pair with fewer than
-/// [minGroupSize] trips is suppressed from outputs.
+/// Enforces k-anonymity: any zone, origin–destination pair, hour, day or mode
+/// with fewer than [minGroupSize] trips is suppressed from outputs.
 class MobilityAnalytics {
   const MobilityAnalytics({this.minGroupSize = 5});
 
@@ -108,12 +109,26 @@ class MobilityAnalytics {
     }
 
     final total = trips.length;
+    var suppressed = 0;
+
+    // A single trip at 3 am, or on a quiet day, could point to one person.
+    for (var h = 0; h < 24; h++) {
+      if (hourly[h] > 0 && hourly[h] < minGroupSize) {
+        hourly[h] = 0;
+        suppressed++;
+      }
+    }
+    final rareDays = daily.keys.where((d) => daily[d]! < minGroupSize).toList();
+    final rareModes = modeCounts.keys.where((m) => modeCounts[m]! < minGroupSize).toList();
+    rareDays.forEach(daily.remove);
+    rareModes.forEach(modeCounts.remove);
+    suppressed += rareDays.length + rareModes.length;
+
     final modeShare = {
       for (final e in modeCounts.entries) e.key: total == 0 ? 0.0 : e.value / total,
     };
     final publicShare = modeShare.entries.where((e) => e.key.isPublic).fold(0.0, (a, e) => a + e.value);
 
-    var suppressed = 0;
     final od = <OdPair>[];
     for (final e in odCounts.entries) {
       if (e.value.length < minGroupSize) {
@@ -182,7 +197,8 @@ class MobilityAnalytics {
         out.add(Recommendation(
           kind: RecommendationKind.busFrequency,
           priority: pair.trips >= minGroupSize * 4 ? Priority.high : Priority.medium,
-          title: 'Increase bus frequency on zone ${pair.origin} → ${pair.destination}',
+          title:
+              'Increase bus frequency: ${TamilNadu.nameOf(pair.origin)} → ${TamilNadu.nameOf(pair.destination)}',
           rationale:
               '${pair.trips} trips, ${(privateShare * 100).round()}% by private vehicle and only ${(publicShare * 100).round()}% by public transport over ~${pair.avgKm.toStringAsFixed(1)} km.',
           zones: [pair.origin, pair.destination],
@@ -204,7 +220,8 @@ class MobilityAnalytics {
         out.add(Recommendation(
           kind: RecommendationKind.roadExpansion,
           priority: avgSpeed < 10 ? Priority.high : Priority.medium,
-          title: 'Review road capacity on ${pair.origin} → ${pair.destination}',
+          title:
+              'Review road capacity: ${TamilNadu.nameOf(pair.origin)} → ${TamilNadu.nameOf(pair.destination)}',
           rationale:
               'Car trips average ${avgSpeed.toStringAsFixed(0)} km/h across ${list.length} trips, indicating persistent congestion.',
           zones: [pair.origin, pair.destination],
@@ -226,7 +243,7 @@ class MobilityAnalytics {
         out.add(Recommendation(
           kind: RecommendationKind.newBusStop,
           priority: Priority.medium,
-          title: 'Consider a new bus stop in zone ${cell.zone}',
+          title: 'Consider a new bus stop at ${TamilNadu.nameOf(cell.zone)}',
           rationale:
               '${list.length} trips start here with ${(publicShare * 100).round()}% public transport use and a typical distance of ${avgKm.toStringAsFixed(1)} km.',
           zones: [cell.zone],
@@ -239,7 +256,7 @@ class MobilityAnalytics {
       out.add(Recommendation(
         kind: RecommendationKind.tourismFacility,
         priority: cell.weight >= minGroupSize * 4 ? Priority.high : Priority.low,
-        title: 'Plan visitor facilities near zone ${cell.zone}',
+        title: 'Plan visitor facilities near ${TamilNadu.nameOf(cell.zone)}',
         rationale: '${cell.weight} long weekend journeys ended here. Consider signage, restrooms and shuttle links.',
         zones: [cell.zone],
       ));
@@ -258,7 +275,7 @@ class MobilityAnalytics {
       out.add(Recommendation(
         kind: RecommendationKind.parking,
         priority: Priority.medium,
-        title: 'Add or manage parking in zone ${e.key}',
+        title: 'Add or manage parking at ${TamilNadu.nameOf(e.key)}',
         rationale: '${e.value} private-vehicle trips ended here.',
         zones: [e.key],
       ));
