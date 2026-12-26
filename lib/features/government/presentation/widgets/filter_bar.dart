@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -26,7 +27,12 @@ class TrafficFilterBar extends ConsumerWidget {
           ? DatePickerEntryMode.input
           : DatePickerEntryMode.calendar,
       initialDateRange: from != null && to != null ? DateTimeRange(start: from, end: to) : null,
-      helpText: 'Choose a start and end date',
+      helpText: 'Choose dates',
+      builder: (context, dialog) => Localizations.override(
+        context: context,
+        delegates: const [_IndianDatesDelegate()],
+        child: dialog,
+      ),
     );
     if (range != null) notifier.setCustomDates(range.start, range.end);
   }
@@ -157,4 +163,41 @@ class _Option extends StatelessWidget {
     final tip = tooltip;
     return tip == null ? option : Tooltip(message: tip, child: option);
   }
+}
+
+/// Typed dates read day/month/year, as they are written in India. Flutter's
+/// built-in English text expects the American order.
+class _IndianDates extends DefaultMaterialLocalizations {
+  const _IndianDates();
+
+  static final _format = DateFormat('dd/MM/yyyy');
+
+  @override
+  String get dateHelpText => 'dd/mm/yyyy';
+
+  @override
+  String formatCompactDate(DateTime date) => _format.format(date);
+
+  @override
+  DateTime? parseCompactDate(String? inputString) {
+    if (inputString == null) return null;
+    try {
+      return _format.parseStrict(inputString.trim());
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+class _IndianDatesDelegate extends LocalizationsDelegate<MaterialLocalizations> {
+  const _IndianDatesDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<MaterialLocalizations> load(Locale locale) => SynchronousFuture(const _IndianDates());
+
+  @override
+  bool shouldReload(_IndianDatesDelegate old) => false;
 }

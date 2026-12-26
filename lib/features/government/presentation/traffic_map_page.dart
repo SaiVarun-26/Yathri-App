@@ -216,6 +216,9 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
                     ),
                     Polygon(
                       points: _outline,
+                      // Quiets the base map's own labels, which would clash with
+                      // the city names, until a city is opened.
+                      color: city == null ? PortalColors.surface.withValues(alpha: 0.55) : null,
                       borderColor: PortalColors.inkMuted.withValues(alpha: 0.7),
                       borderStrokeWidth: 1.2,
                     ),
@@ -255,7 +258,7 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
           ),
           Positioned(top: 12, right: 12, child: _MapControls(onZoom: _zoomBy, onHome: _goHome)),
           if (city != null) Positioned(top: 12, left: 12, child: _Breadcrumb(city: city)),
-          const Positioned(left: 12, bottom: 12, child: _Legend()),
+          Positioned(left: 12, bottom: 12, child: _Legend(compact: box.maxWidth < 500)),
           if (points.isEmpty) const Center(child: _NothingToShow()),
         ]),
       );
@@ -419,11 +422,38 @@ class _Breadcrumb extends ConsumerWidget {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend();
+  const _Legend({required this.compact});
+
+  /// One line on small maps, so it does not cover the south of the state.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    if (compact) {
+      return _Floating(
+        child: Semantics(
+          label: 'Traffic density, low to high',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('Low', style: theme.textTheme.bodySmall),
+              Container(
+                width: 40,
+                height: 8,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  gradient: PortalColors.densityGradient,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Text('High', style: theme.textTheme.bodySmall),
+            ]),
+          ),
+        ),
+      );
+    }
     return _Floating(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
