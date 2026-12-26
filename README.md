@@ -153,14 +153,18 @@ Users can see
 
 A separate web portal gives planners anonymous mobility analytics for Tamil Nadu, live from the Realtime Database.
 
-- **Traffic map**: traffic density across 20 cities. Hover a city for trips, congestion, average speed and population movement; click it to zoom in to a 1 km heatmap
-- **Filters** on every page: morning, afternoon, evening, night, weekday, weekend and any date range
+- **Home**: today's trips, congestion index, average speed and duration, peak hour, most congested district and CO₂, each compared with yesterday at the same time
+- **Tamil Nadu map**: all 38 districts, coloured by trips or congestion. Hover a district for its figures; click it to zoom in to a 1 km heatmap
+- **Time slider**: play or scrub through the hours of the day and watch the traffic change
+- **Analytics**: trips, distance, duration, mode split, peak hours, weekdays against weekends, monthly trend and a sortable district comparison, with CSV and PDF export
+- **Filters**: morning, afternoon, evening, night, weekday, weekend and any date range
 - Origin–destination flows, shown as a table and never as routes
-- Peak hours, mode share and daily trend
 - Public transport demand and planning recommendations
 - Public advisories, sent to every citizen's app
 
-Congestion compares each road trip with the clear-road speed (85th percentile) of trips by the same mode and of similar length.
+District borders come from an open dataset and are simplified to about 400 m, so they are fine for a statewide view but not a legal boundary. To use the department's own file, see `tool/districts/build.mjs`.
+
+Congestion compares each road trip with the clear-road speed (85th percentile) of trips by the same mode and of similar length. A congestion index of 40 means trips take 40% longer than on a clear road.
 
 No personally identifiable information is visible.
 
@@ -280,6 +284,14 @@ Until Firebase is set up for web, the portal says so and offers sample data to e
 ```bash
 flutter analyze
 flutter test
+```
+
+To test the database security rules:
+
+```bash
+cd tool/rules
+npm install
+npm test
 ```
 
 ## Build a release
