@@ -193,9 +193,10 @@ class _StoredCard extends ConsumerWidget {
         Text(
           backedUp
               ? 'Your private Yathri account keeps a copy of each trip without its route: start and end area, start '
-                  'and end time, mode, distance, time spent moving, top speed and cost. It is stored under a random '
-                  'account number. Other people and the Government dashboard cannot open it. It cannot be moved to a '
-                  'new phone, or recovered after the app is removed.'
+                  'and end time, mode and how sure the app was of it, distance, time spent moving, top speed, cost, and '
+                  'whether you corrected or shared the trip. It is stored under a random account number. Other people '
+                  'and the Government dashboard cannot open it; only the administrators of Yathri\'s own database '
+                  'could. It cannot be moved to a new phone, or recovered after the app is removed.'
               : 'Cloud backup is off, so everything else about your trips is on this phone only as well.',
           style: theme.textTheme.bodySmall,
         ),

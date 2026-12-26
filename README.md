@@ -277,7 +277,7 @@ flutter run
 flutter run -d chrome -t lib/admin_main.dart
 ```
 
-Until Firebase is set up for web, the portal says so and offers sample data to explore. Sample data is always labelled.
+Sign in with an officer account (see [Firebase Setup](#-firebase-setup)) to see live trips, or choose sample data to explore. Sample data is always labelled.
 
 ## Check your changes
 
@@ -323,33 +323,20 @@ Maps use OpenStreetMap's public tile server, which is meant for light use. For a
 
 # 🔥 Firebase Setup
 
-1. Install FlutterFire CLI
+`lib/firebase_options.dart` already points at this project's Android app and web portal. Only to use a different Firebase project, install the FlutterFire CLI and generate the file again. The portal needs the web entry:
 
 ```bash
 dart pub global activate flutterfire_cli
-```
-
-2. Configure Firebase
-
-```bash
 flutterfire configure --platforms=android,web
 ```
 
-This generates
-
-```
-lib/firebase_options.dart
-```
-
-The portal needs the web entry.
-
-3. Enable
+1. Enable
 
 - Anonymous Authentication
 - Email & Password Authentication
 - Firebase Realtime Database
 
-4. Deploy the security rules
+2. Deploy the security rules
 
 ```bash
 firebase deploy --only database
@@ -357,7 +344,7 @@ firebase deploy --only database
 
 The rules accept only rounded, anonymous summaries. App builds older than these rules cannot share trips until they are updated.
 
-5. Create an administrator account
+3. Create an administrator account
 
 Add the officer under **Authentication > Users** in the Firebase console, then give the account access:
 
@@ -369,7 +356,7 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json node set-admin.mjs 
 
 In Windows PowerShell, set the variable first: `$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"`. Add `--remove` to take access away. Never commit the service account key.
 
-6. Partner offers (optional)
+4. Partner offers (optional)
 
 The Rewards tab lists offers found at `offers/{id}`, each with `title`, `partner` and `level` (the level needed to use it). Add them in the Firebase console.
 
@@ -388,12 +375,15 @@ These are also left out of Android's backup.
 
 ## Stored in user's cloud account
 
-A private copy of each trip that only its owner can read:
+A private copy of each trip, under a random account number:
 
 - Origin and destination zone (about 1 km)
-- Start and end time
-- Distance, speed and cost
-- Transport mode
+- Start and end time, and when the copy was last changed
+- Distance, time spent moving, top speed and cost
+- Transport mode, how sure the app was of it, and whether the user corrected it
+- Whether the trip was shared
+
+No other user and no officer can read it. Whoever administers the Firebase project can open it in the console, so that project should be run by the Yathri team and not by the department that receives the summaries.
 
 ## Shared with Government (Only with Consent)
 
