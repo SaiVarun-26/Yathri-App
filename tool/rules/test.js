@@ -1,0 +1,36 @@
+// Checks database.rules.json without touching Firebase.
+//   cd tool/rules && npm install && npm test
+const t=require('targaryen');const rules=JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../database.rules.json'),'utf8'));
+const now=Date.now();const hr=Math.floor((now-3*3600e3)/1800000)*1800000;const id='3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
+const db=t.database(rules,{gov:{trips:{[id.replace('3','4')]:{hour:1}}}},now);
+const good={originZone:'1300_8022',destinationZone:'1301_8025',mode:'bus',distanceKm:4.5,hour:hr,durationMin:25};
+const anon={uid:'u1',provider:'anonymous'},admin={uid:'a',admin:true,token:{admin:true}};
+let bad=0;const c=(name,want,r)=>{if(r.allowed!==want){bad++;console.log('FAIL',name,r.info||'')}else console.log('ok  ',name)};
+const w=(a,p,v)=>db.as(a).write(p,v), rd=(a,p)=>db.as(a).read(p);
+c('citizen writes good summary',true,w(anon,'/gov/trips/'+id,good));
+c('signed-out write refused',false,w(null,'/gov/trips/'+id,good));
+c('push id (timestamp) refused',false,w(anon,'/gov/trips/-NabcdefghijklmnopQR',good));
+c('exact distance refused',false,w(anon,'/gov/trips/'+id,{...good,distanceKm:4.37}));
+c('exact time refused',false,w(anon,'/gov/trips/'+id,{...good,hour:hr+61000}));
+c('exact duration refused',false,w(anon,'/gov/trips/'+id,{...good,durationMin:23}));
+c('extra field (lat) refused',false,w(anon,'/gov/trips/'+id,{...good,lat:13.08}));
+c('uid field refused',false,w(anon,'/gov/trips/'+id,{...good,uid:'u1'}));
+c('future hour refused',false,w(anon,'/gov/trips/'+id,{...good,hour:hr+24*3600e3}));
+c('overwrite refused',false,w(anon,'/gov/trips/'+id.replace('3','4'),good));
+c('citizen cannot read gov',false,rd(anon,'/gov/trips'));
+c('admin reads gov',true,rd(admin,'/gov/trips'));
+const trip={id:'t',start:now-9e5,end:now,mode:'car',confidence:.8,distanceM:5123.4,maxSpeedMps:14.2,movingSeconds:800,originZone:'1300_8022',destinationZone:'1301_8025',costInr:38.2,userCorrected:false,shared:true,updated:now};
+c('own trip backup',true,w(anon,'/users/u1/trips/t',trip));
+c('own trip with route refused',false,w(anon,'/users/u1/trips/t',{...trip,route:[{lat:1}]}));
+c('someone else\'s trip refused',false,w(anon,'/users/u2/trips/t',trip));
+c('delete own trips',true,w(anon,'/users/u1/trips',null));
+c('admin cannot read a user',false,rd(admin,'/users/u1'));
+const al={type:'weather',title:'Heavy rain',message:'Avoid low roads',issuedAt:{'.sv':'timestamp'},expiresAt:now+1e7};
+c('admin posts alert',true,w(admin,'/alerts/a1',al));
+c('citizen cannot post alert',false,w(anon,'/alerts/a1',al));
+c('citizen reads alerts',true,rd(anon,'/alerts'));
+c('admin withdraws alert',true,w(admin,'/alerts/a1',null));
+c('citizen reads offers',true,rd(anon,'/offers'));
+c('nobody writes offers from app',false,w(admin,'/offers/x',{title:'a'}));
+console.log(bad?bad+' FAILED':'ALL PASS');
+process.exit(bad?1:0);
