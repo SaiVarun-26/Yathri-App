@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/india_time.dart';
 import '../../alerts/data/firebase_alerts_repository.dart';
 import '../../alerts/domain/local_alert.dart';
+import '../data/active_phones.dart';
 import '../data/demo_data.dart';
 import '../data/gov_trip_reader.dart';
 import '../domain/anonymous_trip_summary.dart';
@@ -186,6 +187,17 @@ final dailyOverviewProvider = Provider<AsyncValue<DailyOverview>>((ref) {
   final now = ref.watch(portalHourProvider);
   final model = ref.watch(congestionModelProvider);
   return ref.watch(recentSnapshotProvider).whenData((s) => DailyOverview.build(s.trips, model, now));
+});
+
+/// Phones that shared a trip, by day.
+final activePhonesProvider = StreamProvider<Map<DateTime, int>>((ref) {
+  if (ref.watch(adminDemoModeProvider)) {
+    final now = DemoData.clock();
+    DateTime day(int back) => DateTime(now.year, now.month, now.day - back);
+    return Stream.value({day(0): 212, day(1): 226});
+  }
+  if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
+  return FirebaseActivePhones(FirebaseDatabase.instance).watch();
 });
 
 /// Weekdays against weekends on the chosen dates, whatever the day filter.

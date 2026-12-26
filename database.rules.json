@@ -32,6 +32,13 @@
     },
 
     "gov": {
+      "active": {
+        ".read": "auth != null && auth.token.admin === true",
+        "$day": {
+          ".write": "auth != null && newData.exists()",
+          ".validate": "$day.matches(/^20[0-9]{6}$/) && newData.isNumber() && newData.val() === (data.exists() ? data.val() : 0) + 1"
+        }
+      },
       "trips": {
         ".read": "auth != null && auth.token.admin === true",
         ".indexOn": ["hour"],

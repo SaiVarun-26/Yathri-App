@@ -153,7 +153,7 @@ Users can see
 
 A separate web portal gives planners anonymous mobility analytics for Tamil Nadu, live from the Realtime Database.
 
-- **Home**: today's trips, congestion index, average speed and duration, peak hour, most congested district and CO₂, each compared with yesterday at the same time
+- **Home**: today's trips, active users, congestion index, average speed and duration, peak hour, most congested district and CO₂, each compared with yesterday at the same time
 - **Tamil Nadu map**: all 38 districts, coloured by trips or congestion. Hover a district for its figures; click it to zoom in to a 1 km heatmap
 - **Time slider**: play or scrub through the hours of the day and watch the traffic change
 - **Analytics**: trips, distance, duration, mode split, peak hours, weekdays against weekends, monthly trend and a sortable district comparison, with CSV and PDF export
@@ -403,6 +403,8 @@ A private copy of each trip that only its owner can read:
 - Distance, rounded to 0.5 km
 - Duration, rounded to 5 minutes
 - Date and hour of travel
+
+Separately, each phone adds one to a daily total on days it shares a trip, which gives the portal its count of active users. The total holds a number and nothing else.
 
 Never shared
 

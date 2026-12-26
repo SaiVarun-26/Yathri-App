@@ -220,6 +220,7 @@ class _Consent extends StatelessWidget {
               'Mode of transport',
               'Distance and duration, rounded',
               'Date and hour of travel',
+              'One count a day that a phone shared trips, with no ID',
             ])
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),

@@ -10,7 +10,9 @@ import '../../rewards/providers/goals_providers.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../../trips/providers/mode_providers.dart';
 import '../../trips/providers/trip_providers.dart';
+import '../../government/data/active_phones.dart';
 import '../../government/data/gov_trip_uploader.dart';
+import '../../government/services/active_day_counter.dart';
 import '../../government/services/government_sharing_service.dart';
 import '../data/transparency_repository.dart';
 import '../domain/transparency_log.dart';
@@ -23,6 +25,7 @@ final governmentSharingServiceProvider = Provider((ref) {
   return GovernmentSharingService(
     transparency: ref.watch(transparencyRepositoryProvider),
     uploader: cloud ? FirebaseGovTripUploader(FirebaseDatabase.instance) : null,
+    counter: cloud ? ActiveDayCounter(FirebaseActivePhones(FirebaseDatabase.instance)) : null,
   );
 });
 

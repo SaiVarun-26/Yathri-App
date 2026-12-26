@@ -22,10 +22,16 @@ class PortalHomePage extends ConsumerWidget {
     final overview = ref.watch(dailyOverviewProvider).value;
     if (overview == null) return const Center(child: CircularProgressIndicator());
     final now = ref.watch(portalHourProvider);
+    final phones = ref.watch(activePhonesProvider).value ?? const {};
     final today = overview.today;
     final before = overview.yesterday;
     final worst = overview.mostCongested;
     final onDuty = ref.watch(districtTodayProvider);
+
+    int? activeOn(int back) {
+      final n = phones[DateTime(now.year, now.month, now.day - back)] ?? 0;
+      return n < 5 ? null : n;
+    }
 
     return PortalPage(name: 'home', children: [
       Text(DateFormat('EEEE d MMMM').format(now), style: theme.textTheme.headlineMedium),
@@ -39,6 +45,12 @@ class PortalHomePage extends ConsumerWidget {
             value: today.hasData ? formatCount(today.trips) : 'Under 5',
             label: 'Total trips today',
             note: _change(today.trips.toDouble(), before.trips.toDouble()),
+          ),
+          PortalFigure(
+            value: activeOn(0) == null ? 'Under 5' : formatCount(activeOn(0)!),
+            label: 'Active users today',
+            note: 'Phones that shared a trip. ${activeOn(1) == null ? '' : 'All of yesterday: ${formatCount(activeOn(1)!)}'}'
+                .trim(),
           ),
           PortalFigure(
             value: today.delay == null ? '–' : '${(today.delay! * 100).round()}',

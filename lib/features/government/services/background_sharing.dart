@@ -11,8 +11,10 @@ import '../../trips/data/trip_dto.dart';
 import '../../trips/data/trip_local_source.dart';
 import '../../trips/domain/mode_feedback.dart';
 import '../../trips/providers/mode_providers.dart';
+import '../data/active_phones.dart';
 import '../data/gov_trip_uploader.dart';
 import '../domain/anonymous_trip_summary.dart';
+import 'active_day_counter.dart';
 
 /// Sends anonymous summaries for trips that finished while the app was
 /// closed, so the Government sees them now and not whenever the citizen next
@@ -66,6 +68,7 @@ class BackgroundSharing {
             : ModeContext.unknown,
       );
       final uploader = FirebaseGovTripUploader(FirebaseDatabase.instance);
+      final counter = ActiveDayCounter(FirebaseActivePhones(FirebaseDatabase.instance));
 
       var allSent = true;
       for (final dto in eligible) {
@@ -73,8 +76,10 @@ class BackgroundSharing {
         var result = dto;
         try {
           final trip = (await refiner.refine([dto.toDomain()])).first;
-          await uploader.upload(AnonymousTripSummary.fromTrip(trip));
+          final summary = AnonymousTripSummary.fromTrip(trip);
+          await uploader.upload(summary);
           result = TripDto.fromDomain(trip.copyWith(sharedWithGovernment: true));
+          await counter.record(summary.hourStart);
         } catch (e) {
           debugPrint('Background share failed, will retry: $e');
           allSent = false;

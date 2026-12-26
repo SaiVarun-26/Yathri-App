@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../../fuel/data/fuel_repository.dart';
+import '../../government/services/active_day_counter.dart';
 import '../../places/data/places_repository.dart';
 import '../../reminders/data/commute_snapshot_store.dart';
 import '../../rewards/data/goals_repository.dart';
@@ -86,5 +87,6 @@ class PrivacyDataService {
     await _goals.clear();
     await _commute.clear();
     await _modeFeedback.clear();
+    await ActiveDayCounter.clear();
   }
 }
