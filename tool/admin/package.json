@@ -1,0 +1,9 @@
+{
+  "name": "yathri-admin-tool",
+  "private": true,
+  "description": "Grants or removes access to the Government portal.",
+  "type": "module",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

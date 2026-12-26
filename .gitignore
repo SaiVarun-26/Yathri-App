@@ -33,6 +33,14 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Secrets: never commit
+*service-account*.json
+/android/key.properties
+/tool/admin/node_modules/
+
+# Firebase CLI
+.firebase/
+
 # Symbolication related
 app.*.symbols
 

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Replaced by the --base-href argument of `flutter build web`. -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Anonymous mobility analytics for transport planning.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#2F5D3A">
+
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>Yathri Government Portal</title>
+
+  <style>
+    body { margin: 0; background: #F3F4F1; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      font: 500 14px system-ui, sans-serif; color: #5A6456;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">Loading the portal…</div>
+  <script>
+    window.addEventListener('flutter-first-frame', () => document.getElementById('loading')?.remove());
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
