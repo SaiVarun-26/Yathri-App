@@ -5,20 +5,21 @@ import 'package:intl/intl.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/presentation/mode_visuals.dart';
-import '../domain/city_traffic.dart';
 import '../domain/mobility_analytics.dart';
 import '../domain/tamil_nadu.dart';
 import '../providers/admin_providers.dart';
 import 'advisories_page.dart';
+import 'analytics_page.dart';
+import 'home_page.dart';
 import 'portal_theme.dart';
 import 'traffic_map_page.dart';
-import 'widgets/city_hover_card.dart';
 import 'widgets/filter_bar.dart';
 import 'widgets/portal_widgets.dart';
 
 enum _Section {
-  map('Traffic map', 'Map', Icons.map_outlined),
-  overview('Overview', 'Overview', Icons.insert_chart_outlined_rounded),
+  home('Today', 'Home', Icons.dashboard_outlined),
+  map('Tamil Nadu map', 'Map', Icons.map_outlined),
+  analytics('Analytics', 'Analytics', Icons.insert_chart_outlined_rounded),
   flows('Origin–Destination', 'Flows', Icons.compare_arrows_rounded),
   transit('Tourism & Transit', 'Transit', Icons.directions_bus_outlined),
   actions('Recommendations', 'Actions', Icons.checklist_rounded),
@@ -29,8 +30,9 @@ enum _Section {
   final String shortTitle;
   final IconData icon;
 
-  /// Advisories are written, not analysed, so the traffic filters don't apply.
-  bool get filtered => this != advisories;
+  /// Home is always today, and advisories are written rather than analysed, so
+  /// the traffic filters don't apply to them.
+  bool get filtered => this != home && this != advisories;
 }
 
 /// Government mobility portal. Shipped as a separate entry point
@@ -49,7 +51,7 @@ class AdminDashboard extends ConsumerStatefulWidget {
 }
 
 class _AdminDashboardState extends ConsumerState<AdminDashboard> {
-  _Section _section = _Section.map;
+  _Section _section = _Section.home;
 
   void _open(_Section s) => setState(() => _section = s);
 
@@ -59,7 +61,6 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     final demo = ref.watch(adminDemoModeProvider);
     final size = MediaQuery.sizeOf(context);
     final rail = size.width >= 720;
-    // A rail of six labelled entries needs height; landscape phones scroll it.
     final body = _section == _Section.advisories ? const AdvisoriesPage() : _analytics();
 
     return Scaffold(
@@ -118,12 +119,22 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
                   'Check your connection, and that this account still has admin access.',
             ),
             OutlinedButton(
-              onPressed: () => ref.invalidate(adminSnapshotProvider),
+              onPressed: () => ref
+                ..invalidate(recentSnapshotProvider)
+                ..invalidate(adminSnapshotProvider),
               child: const Text('Try again'),
             ),
             const SizedBox(height: 24),
           ]),
         ),
+      );
+    }
+    if (_section == _Section.home) {
+      return PortalHomePage(
+        onOpenDistrict: (d) {
+          ref.read(selectedDistrictProvider.notifier).select(d);
+          _open(_Section.map);
+        },
       );
     }
     if (_section == _Section.map) return const TrafficMapPage();
@@ -143,7 +154,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
       );
     }
     return switch (_section) {
-      _Section.overview => _Overview(summary: s),
+      _Section.analytics => AnalyticsPage(summary: s),
       _Section.flows => _OdMatrix(summary: s),
       _Section.transit => _TourismTransit(summary: s),
       _ => _Recommendations(summary: s),
@@ -297,113 +308,6 @@ class _StatusBar extends ConsumerWidget {
   }
 }
 
-/// Page of figures, kept to a readable width on large monitors.
-class _Page extends StatelessWidget {
-  const _Page({required this.name, required this.children});
-  final String name;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final side = box.maxWidth > 1180 ? (box.maxWidth - 1140) / 2 : 20.0;
-        return ListView(
-          key: PageStorageKey('portal-$name'),
-          padding: EdgeInsets.fromLTRB(side, 20, side, 32),
-          children: children,
-        );
-      });
-}
-
-class _Overview extends ConsumerWidget {
-  const _Overview({required this.summary});
-  final MobilitySummary summary;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final trips = ref.watch(filteredTripsProvider).value ?? const [];
-    final delay = ref.watch(congestionModelProvider).delay(trips);
-    final speed = CongestionModel.averageKmh(trips);
-
-    return _Page(name: 'overview', children: [
-      PortalPanel(
-        child: PortalFigures(minWidth: 150, children: [
-          PortalFigure(value: formatCount(summary.totalTrips), label: 'Trips analysed'),
-          PortalFigure(value: '${(summary.publicTransportShare * 100).round()}%', label: 'Public transport share'),
-          PortalFigure(value: speed == null ? '–' : '${speed.round()} km/h', label: 'Average road speed'),
-          PortalFigure(
-            value: delay == null ? '–' : '+${(delay * 100).round()}%',
-            label: 'Extra travel time',
-            colour: PortalColors.congestion(delay == null ? null : CongestionLevel.of(delay)),
-          ),
-          PortalFigure(
-            value: summary.peakHours.isEmpty ? '–' : summary.peakHours.map(HourChart.label).join(', '),
-            label: 'Peak hours',
-          ),
-          PortalFigure(value: formatCount(summary.suppressedCells), label: 'Groups hidden (under 5 trips)'),
-        ]),
-      ),
-      const PortalHeading('Peak hour analytics', note: 'Trips by the hour they started, Indian time.'),
-      PortalPanel(child: HourChart(hourly: summary.hourly, peaks: summary.peakHours, height: 160)),
-      const PortalHeading('Mode share'),
-      PortalPanel(
-        child: Column(children: [
-          for (final e in (summary.modeShare.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
-            ShareRow(icon: e.key.icon, label: e.key.label, share: e.value),
-        ]),
-      ),
-      const PortalHeading('Travel trend', note: 'Trips per day.'),
-      PortalPanel(child: _TrendChart(days: summary.dailyTrips)),
-    ]);
-  }
-}
-
-class _TrendChart extends StatelessWidget {
-  const _TrendChart({required this.days});
-  final List<MapEntry<DateTime, int>> days;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    if (days.isEmpty) return Text('No day has 5 or more trips.', style: theme.textTheme.bodyMedium);
-    final max = days.fold<int>(0, (a, e) => e.value > a ? e.value : a);
-    final date = DateFormat('d MMM');
-    return Column(children: [
-      SizedBox(
-        height: 120,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (final e in days)
-            Expanded(
-              child: Tooltip(
-                message: '${date.format(e.key)}: ${formatCount(e.value)} trips',
-                child: SizedBox(
-                  height: 120,
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 40),
-                      height: 1 + 119 * e.value / max,
-                      margin: const EdgeInsets.symmetric(horizontal: 1),
-                      decoration: const BoxDecoration(
-                        color: PortalColors.bar,
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ]),
-      ),
-      const Divider(),
-      const SizedBox(height: 4),
-      Row(children: [
-        Expanded(child: Text(date.format(days.first.key), style: theme.textTheme.bodySmall)),
-        if (days.length > 1) Text(date.format(days.last.key), style: theme.textTheme.bodySmall),
-      ]),
-    ]);
-  }
-}
-
 class _OdMatrix extends StatelessWidget {
   const _OdMatrix({required this.summary});
   final MobilitySummary summary;
@@ -411,7 +315,7 @@ class _OdMatrix extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return _Page(name: 'flows', children: [
+    return PortalPage(name: 'flows', children: [
       Text('Busiest pairs of areas, each about 1 km wide. Pairs with fewer than 5 trips are hidden.',
           style: theme.textTheme.bodySmall),
       const SizedBox(height: 12),
@@ -470,7 +374,7 @@ class _TourismTransit extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     const transit = [TransportMode.bus, TransportMode.metro, TransportMode.train];
-    return _Page(name: 'transit', children: [
+    return PortalPage(name: 'transit', children: [
       Text('Public transport share of all trips', style: theme.textTheme.titleMedium),
       const SizedBox(height: 8),
       PortalPanel(
@@ -522,7 +426,7 @@ class _Recommendations extends StatelessWidget {
         ),
       );
     }
-    return _Page(name: 'actions', children: [
+    return PortalPage(name: 'actions', children: [
       Text('Worked out from the trips that match the filters. Treat them as places to look first, not decisions.',
           style: theme.textTheme.bodySmall),
       const SizedBox(height: 12),

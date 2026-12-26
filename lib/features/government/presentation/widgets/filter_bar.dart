@@ -89,7 +89,7 @@ class TrafficFilterBar extends ConsumerWidget {
                 _Option(
                   label: p.label,
                   tooltip: p.hours,
-                  selected: filter.dayPart == p,
+                  selected: filter.hour == null && filter.dayPart == p,
                   onTap: () => notifier.setDayPart(p),
                 ),
             ],

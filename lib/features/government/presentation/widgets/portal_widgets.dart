@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
-import '../../domain/city_traffic.dart';
+import '../../domain/district_traffic.dart';
 import '../portal_theme.dart';
 
 /// Flat bordered surface used for every block of figures.
@@ -35,10 +36,13 @@ class PortalHeading extends StatelessWidget {
 
 /// A figure over its label.
 class PortalFigure extends StatelessWidget {
-  const PortalFigure({super.key, required this.value, required this.label, this.colour});
+  const PortalFigure({super.key, required this.value, required this.label, this.colour, this.note});
   final String value;
   final String label;
   final Color? colour;
+
+  /// A short comparison or explanation under the label.
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +58,8 @@ class PortalFigure extends StatelessWidget {
               fontFeatures: const [FontFeature.tabularFigures()],
             )),
         const SizedBox(height: 2),
-        Text(label, style: theme.textTheme.bodySmall),
+        Text(label, style: theme.textTheme.bodySmall?.copyWith(color: PortalColors.ink)),
+        if (note != null) Text(note!, style: theme.textTheme.bodySmall),
       ],
     );
   }
@@ -70,7 +75,15 @@ class PortalFigures extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
           final target = MediaQuery.textScalerOf(context).scale(minWidth);
-          final columns = (box.maxWidth / target).floor().clamp(1, children.length);
+          final n = children.length;
+          var columns = (box.maxWidth / target).floor().clamp(1, n);
+          // Even rows if they come close: eight figures as 4 and 4, not 7 and 1.
+          for (var c = columns; c > 1 && c * 2 >= columns; c--) {
+            if (n % c == 0) {
+              columns = c;
+              break;
+            }
+          }
           final width = (box.maxWidth - 16 * (columns - 1)) / columns;
           return Wrap(
             spacing: 16,
@@ -102,12 +115,102 @@ class CongestionTag extends StatelessWidget {
   }
 }
 
+/// Page of figures, kept to a readable width on large monitors.
+class PortalPage extends StatelessWidget {
+  const PortalPage({super.key, required this.name, required this.children});
+
+  /// Identifies the page's saved scroll position.
+  final String name;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final side = box.maxWidth > 1180 ? (box.maxWidth - 1140) / 2 : 20.0;
+        return ListView(
+          key: PageStorageKey('portal-$name'),
+          padding: EdgeInsets.fromLTRB(side, 20, side, 32),
+          children: children,
+        );
+      });
+}
+
+@immutable
+class PortalBar {
+  const PortalBar(this.label, this.value, this.tooltip);
+  final String label;
+  final int value;
+  final String tooltip;
+}
+
+/// A bar per day or month. Only as many labels are drawn as fit.
+class PortalBars extends StatelessWidget {
+  const PortalBars({super.key, required this.bars, this.height = 120, this.showValues = false});
+  final List<PortalBar> bars;
+  final double height;
+  final bool showValues;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall;
+    final max = bars.fold<int>(1, (a, b) => b.value > a ? b.value : a);
+    return LayoutBuilder(builder: (context, box) {
+      final slot = box.maxWidth / bars.length;
+      final every = (MediaQuery.textScalerOf(context).scale(52) / slot).ceil();
+      final values = showValues && every == 1;
+      return Column(children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          for (final b in bars)
+            Expanded(
+              child: Tooltip(
+                message: b.tooltip,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (values) Text(b.value == 0 ? '–' : formatCount(b.value), style: style, maxLines: 1),
+                  Container(
+                    constraints: const BoxConstraints(maxWidth: 48),
+                    height: 1 + (height - 1) * b.value / max,
+                    margin: const EdgeInsets.symmetric(horizontal: 1),
+                    decoration: const BoxDecoration(
+                      color: PortalColors.bar,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(2)),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+        ]),
+        const Divider(),
+        const SizedBox(height: 4),
+        Row(children: [
+          for (var i = 0; i < bars.length; i += every)
+            Expanded(
+              flex: math.min(every, bars.length - i),
+              child: Text(
+                bars[i].label,
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                textAlign: every == 1 ? TextAlign.center : TextAlign.start,
+              ),
+            ),
+        ]),
+      ]);
+    });
+  }
+}
+
+/// "1,23,456", grouped the Indian way.
+String formatCount(int n) => NumberFormat.decimalPattern('en_IN').format(n);
+
 /// Trips by hour of day. Labels sit in their own row, each wide enough for
 /// three bars, so they never wrap however narrow the chart gets.
 class HourChart extends StatelessWidget {
-  const HourChart({super.key, required this.hourly, required this.peaks, this.height = 120});
+  const HourChart({super.key, required this.hourly, required this.peaks, this.height = 120, this.before});
   final List<int> hourly;
   final List<int> peaks;
+
+  /// The day before, drawn as a pale bar behind each hour.
+  final List<int>? before;
   final double height;
 
   static String label(int hour) => '${hour % 12 == 0 ? 12 : hour % 12} ${hour < 12 ? 'am' : 'pm'}';
@@ -115,7 +218,9 @@ class HourChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final max = hourly.fold<int>(0, (a, b) => b > a ? b : a);
+    final max = [...hourly, ...?before].fold<int>(0, (a, b) => b > a ? b : a);
+    double tall(int n) => max == 0 ? 1 : 1 + (height - 1) * n / max;
+    String trips(int n) => n == 0 ? 'fewer than 5 trips' : '${formatCount(n)} trips';
     return Semantics(
       label: peaks.isEmpty
           ? 'Trips by hour. No clear peak.'
@@ -127,22 +232,29 @@ class HourChart extends StatelessWidget {
             for (var h = 0; h < 24; h++)
               Expanded(
                 child: Tooltip(
-                  message: '${label(h)}: ${hourly[h] == 0 ? 'fewer than 5 trips' : '${hourly[h]} trips'}',
+                  message: before == null
+                      ? '${label(h)}: ${trips(hourly[h])}'
+                      : '${label(h)}: today ${trips(hourly[h])}, yesterday ${trips(before![h])}',
                   child: SizedBox(
                     height: height,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: AnimatedContainer(
+                    child: Stack(alignment: Alignment.bottomCenter, children: [
+                      if (before != null)
+                        Container(
+                          height: tall(before![h]),
+                          margin: const EdgeInsets.symmetric(horizontal: 1),
+                          color: PortalColors.line,
+                        ),
+                      AnimatedContainer(
                         duration: const Duration(milliseconds: 350),
                         curve: Curves.easeOutCubic,
-                        height: max == 0 ? 1 : 1 + (height - 1) * hourly[h] / max,
-                        margin: const EdgeInsets.symmetric(horizontal: 1),
+                        height: tall(hourly[h]),
+                        margin: EdgeInsets.symmetric(horizontal: before == null ? 1 : 3),
                         decoration: BoxDecoration(
                           color: peaks.contains(h) ? PortalColors.density(0.55) : PortalColors.bar,
                           borderRadius: const BorderRadius.vertical(top: Radius.circular(2)),
                         ),
                       ),
-                    ),
+                    ]),
                   ),
                 ),
               ),

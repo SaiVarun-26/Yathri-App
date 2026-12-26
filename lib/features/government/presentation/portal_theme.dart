@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
-import '../domain/city_traffic.dart';
+import '../domain/district_traffic.dart';
 
 /// Neutral, dense look for the Government portal. The only strong colour on
 /// screen is the data itself.

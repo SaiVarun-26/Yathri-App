@@ -53,6 +53,7 @@ enum DateWindow {
 class TrafficFilter {
   const TrafficFilter({
     this.dayPart = DayPart.all,
+    this.hour,
     this.dayKind = DayKind.all,
     this.window = DateWindow.month,
     this.customFrom,
@@ -64,6 +65,9 @@ class TrafficFilter {
   static const presetDays = 30;
 
   final DayPart dayPart;
+
+  /// A single hour chosen with the time slider. Replaces [dayPart].
+  final int? hour;
   final DayKind dayKind;
   final DateWindow window;
 
@@ -71,8 +75,16 @@ class TrafficFilter {
   final DateTime? customFrom;
   final DateTime? customTo;
 
-  TrafficFilter copyWith({DayPart? dayPart, DayKind? dayKind}) => TrafficFilter(
-        dayPart: dayPart ?? this.dayPart,
+  TrafficFilter withDayPart(DayPart part) => _with(dayPart: part);
+
+  /// One hour of the day, or the whole day when null.
+  TrafficFilter withHour(int? hour) => _with(hour: hour);
+
+  TrafficFilter withDayKind(DayKind kind) => _with(dayPart: dayPart, hour: hour, dayKind: kind);
+
+  TrafficFilter _with({DayPart dayPart = DayPart.all, int? hour, DayKind? dayKind}) => TrafficFilter(
+        dayPart: dayPart,
+        hour: hour,
         dayKind: dayKind ?? this.dayKind,
         window: window,
         customFrom: customFrom,
@@ -81,6 +93,7 @@ class TrafficFilter {
 
   TrafficFilter withWindow(DateWindow window, {DateTime? from, DateTime? to}) => TrafficFilter(
         dayPart: dayPart,
+        hour: hour,
         dayKind: dayKind,
         window: window,
         customFrom: from,
@@ -104,27 +117,31 @@ class TrafficFilter {
     };
   }
 
-  List<AnonymousTripSummary> apply(List<AnonymousTripSummary> trips, DateTime now) {
+  bool containsHour(int h) => hour == null ? dayPart.contains(h) : h == hour;
+
+  /// Trips on the chosen dates and days, at any time.
+  List<AnonymousTripSummary> onDates(List<AnonymousTripSummary> trips, DateTime now) {
     final (from, to) = range(now);
     return [
       for (final t in trips)
-        if (!t.hourStart.isBefore(from) &&
-            t.hourStart.isBefore(to) &&
-            dayPart.contains(t.hour) &&
-            dayKind.contains(t.weekday))
-          t,
+        if (!t.hourStart.isBefore(from) && t.hourStart.isBefore(to) && dayKind.contains(t.weekday)) t,
     ];
   }
+
+  /// Trips that match the whole filter.
+  List<AnonymousTripSummary> apply(List<AnonymousTripSummary> trips, DateTime now) =>
+      [for (final t in onDates(trips, now)) if (containsHour(t.hour)) t];
 
   @override
   bool operator ==(Object other) =>
       other is TrafficFilter &&
       other.dayPart == dayPart &&
+      other.hour == hour &&
       other.dayKind == dayKind &&
       other.window == window &&
       other.customFrom == customFrom &&
       other.customTo == customTo;
 
   @override
-  int get hashCode => Object.hash(dayPart, dayKind, window, customFrom, customTo);
+  int get hashCode => Object.hash(dayPart, hour, dayKind, window, customFrom, customTo);
 }

@@ -4,51 +4,71 @@ import '../../../core/utils/india_time.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/zone.dart';
 import '../domain/anonymous_trip_summary.dart';
+import '../domain/district.dart';
 import '../domain/tamil_nadu.dart';
 
 /// Synthetic trips for exploring the portal without a backend. Shown only
 /// when the user asks for sample data, always labelled as such, and never
 /// written to Firebase.
 abstract final class DemoData {
-  static List<AnonymousTripSummary> generate({int count = 9000, int seed = 7}) {
-    final rnd = math.Random(seed);
+  /// Sample days always look like early evening, so "today" has something in
+  /// it whatever time the portal is opened.
+  static DateTime clock() {
     final now = IndiaTime.now();
+    return now.hour >= 18 ? now : DateTime(now.year, now.month, now.day - 1, 18, 40);
+  }
+
+  static List<AnonymousTripSummary> generate({int days = 30, int seed = 7}) {
+    final count = 470 * days;
+    final rnd = math.Random(seed);
+    final now = clock();
     final out = <AnonymousTripSummary>[];
 
+    // The main cities, and one town for every district without one.
+    final towns = [
+      ...TamilNadu.cities,
+      for (final d in District.all)
+        if (!TamilNadu.cities.any((c) => d.contains(c.lat, c.lng))) City(d.id, d.name, d.lat, d.lng, 5),
+    ];
+
     // Bigger cities produce more trips.
-    final weights = [for (final c in TamilNadu.cities) c.radiusKm * c.radiusKm];
+    final weights = [for (final c in towns) c.radiusKm * c.radiusKm];
     final totalWeight = weights.fold(0.0, (a, b) => a + b);
     City pickCity() {
       var r = rnd.nextDouble() * totalWeight;
       for (var i = 0; i < weights.length; i++) {
         r -= weights[i];
-        if (r <= 0) return TamilNadu.cities[i];
+        if (r <= 0) return towns[i];
       }
-      return TamilNadu.cities.first;
+      return towns.first;
     }
 
-    // Each city has a handful of busy places, denser towards the centre.
+    // Each city has a handful of busy places: its known neighbourhoods, then
+    // others at random, denser towards the centre.
     final hubs = {
-      for (final c in TamilNadu.cities)
-        c: [
-          for (var i = 0; i < 6 + c.radiusKm ~/ 2; i++)
-            () {
-              final reach = c.radiusKm * 0.75 * rnd.nextDouble();
-              final angle = rnd.nextDouble() * 2 * math.pi;
-              // The Bay of Bengal is east of Chennai; keep its hubs on land.
-              final east = math.sin(angle) * (c.id == 'chennai' ? 0.25 : 1);
-              return Zone.fromLatLng(
-                c.lat + reach * math.cos(angle) / 111,
-                c.lng + (east - (c.id == 'chennai' ? 0.2 : 0)) * reach / 109,
-              );
-            }(),
-        ],
+      for (final c in towns)
+        c: () {
+          final list = [
+            for (final l in TamilNadu.localities)
+              if ((l.lat - c.lat).abs() * 111 < c.radiusKm && (l.lng - c.lng).abs() * 109 < c.radiusKm) (l.lat, l.lng),
+          ];
+          while (list.length < 6 + c.radiusKm ~/ 2) {
+            final reach = c.radiusKm * 0.75 * rnd.nextDouble();
+            final angle = rnd.nextDouble() * 2 * math.pi;
+            list.add((c.lat + reach * math.cos(angle) / 111, c.lng + reach * math.sin(angle) / 109));
+          }
+          return list;
+        }(),
     };
-    Zone hubIn(City c) {
+    double nearby() => (rnd.nextDouble() + rnd.nextDouble() - 1) * 0.018;
+    Zone placeIn(City c, int hour) {
       final list = hubs[c]!;
-      // Squaring favours the first hubs, so some places are clearly busier.
+      // Squaring favours some places over others, and which ones depends on the
+      // time of day: offices, then markets, shops, and homes.
       final u = rnd.nextDouble();
-      return list[(u * u * list.length).floor()];
+      final from = hour < 12 ? 4 : hour < 17 ? 0 : hour < 21 ? 2 : 7;
+      final (lat, lng) = list[((u * u * list.length).floor() + from) % list.length];
+      return Zone.fromLatLng(lat + nearby(), lng + nearby());
     }
 
     TransportMode pickMode(double km) {
@@ -80,16 +100,9 @@ abstract final class DemoData {
 
     for (var i = 0; i < count; i++) {
       final city = pickCity();
-      final intercity = rnd.nextDouble() < 0.09;
-      final other = intercity ? pickCity() : city;
-      final origin = hubIn(city);
-      final destination = hubIn(other);
-
-      final dy = (origin.centerLat - destination.centerLat) * 111;
-      final dx = (origin.centerLng - destination.centerLng) * 109;
-      final km = math.max(0.8, math.sqrt(dx * dx + dy * dy) * (1.2 + rnd.nextDouble() * 0.25));
-
-      final day = DateTime(now.year, now.month, now.day - rnd.nextInt(30));
+      // People mostly travel to somewhere near, so the closer of a few wins.
+      final choices = rnd.nextDouble() < 0.12 ? [for (var k = 0; k < 4; k++) pickCity()] : [city, city];
+      final day = DateTime(now.year, now.month, now.day - rnd.nextInt(days));
       final weekend = day.weekday > DateTime.friday;
       final peak = rnd.nextDouble();
       final hour = weekend
@@ -101,6 +114,17 @@ abstract final class DemoData {
                   : 5 + rnd.nextInt(18);
       final start = DateTime(day.year, day.month, day.day, hour);
       if (start.isAfter(now)) continue;
+
+      final origin = placeIn(city, hour);
+      var (destination, apart) = (origin, double.infinity);
+      for (final c in choices) {
+        final place = placeIn(c, hour);
+        final dy = (origin.centerLat - place.centerLat) * 111;
+        final dx = (origin.centerLng - place.centerLng) * 109;
+        final d = math.sqrt(dx * dx + dy * dy);
+        if (d < apart) (destination, apart) = (place, d);
+      }
+      final km = math.max(0.8, apart * (1.2 + rnd.nextDouble() * 0.25));
 
       final mode = pickMode(km);
       final rush = !weekend && ((hour >= 8 && hour <= 10) || (hour >= 17 && hour <= 20));

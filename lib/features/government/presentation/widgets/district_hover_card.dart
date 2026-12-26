@@ -3,29 +3,31 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../domain/city_traffic.dart';
+import '../../domain/district.dart';
+import '../../domain/district_traffic.dart';
 import '../../domain/mobility_analytics.dart';
 import '../../domain/tamil_nadu.dart';
+import '../../services/report_export.dart';
 import '../portal_theme.dart';
 import 'portal_widgets.dart';
 
-/// The city under the pointer, on the map or in the list beside it.
-class HoveredCityNotifier extends Notifier<City?> {
+/// The district under the pointer, on the map or in the list beside it.
+class HoveredDistrictNotifier extends Notifier<District?> {
   @override
-  City? build() => null;
+  District? build() => null;
 
-  void set(City city) => state = city;
+  void set(District? district) => state = district;
 
-  /// Ignored if the pointer has already moved on to another city.
-  void clear(City city) {
-    if (state == city) state = null;
+  /// Ignored if the pointer has already moved on to another district.
+  void clear(District district) {
+    if (state == district) state = null;
   }
 }
 
-final hoveredCityProvider = NotifierProvider<HoveredCityNotifier, City?>(HoveredCityNotifier.new);
+final hoveredDistrictProvider =
+    NotifierProvider<HoveredDistrictNotifier, District?>(HoveredDistrictNotifier.new);
 
 /// Places [child] beside a point on the map, always fully inside the view.
 class MapHoverCard extends StatelessWidget {
@@ -86,27 +88,18 @@ class _BesideAnchor extends SingleChildLayoutDelegate {
   bool shouldRelayout(_BesideAnchor old) => old.anchor != anchor;
 }
 
-String formatCount(int n) => NumberFormat.decimalPattern('en_IN').format(n);
+/// District name, today's trips, congestion, average speed and travel time.
+class DistrictSummary extends StatelessWidget {
+  const DistrictSummary({super.key, required this.traffic, required this.today});
+  final DistrictTraffic traffic;
 
-String delayText(double? delay) =>
-    delay == null ? 'Too few trips' : '+${(delay * 100).round()}% travel time';
-
-/// City name, trips, congestion, average speed and population movement.
-class CitySummary extends StatelessWidget {
-  const CitySummary({super.key, required this.traffic});
-  final CityTraffic traffic;
+  /// Trips today, whatever the filter. 0 when under the privacy minimum.
+  final int today;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = traffic;
-    if (!t.hasData) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text(t.city.name, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text('Fewer than 5 trips. Hidden to protect privacy.', style: theme.textTheme.bodySmall),
-      ]);
-    }
     Widget row(String label, Widget value) => Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -118,18 +111,27 @@ class CitySummary extends StatelessWidget {
     Text value(String s) => Text(s, style: theme.textTheme.labelLarge, textAlign: TextAlign.end);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(t.city.name, style: theme.textTheme.titleMedium),
+      Text(t.district.name, style: theme.textTheme.titleMedium),
       const SizedBox(height: 2),
-      row('Trips', value(formatCount(t.trips))),
-      row('Congestion', CongestionTag(t.level)),
-      row('Average speed', value(t.avgSpeedKmh == null ? 'Too few trips' : '${t.avgSpeedKmh!.round()} km/h')),
-      row('Population movement', value(movementText(t))),
+      row('Trips today', value(today == 0 ? 'Under 5' : formatCount(today))),
+      if (!t.hasData)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('Fewer than 5 trips match the filters, so the rest is hidden.', style: theme.textTheme.bodySmall),
+        )
+      else ...[
+        row('Trips for these filters', value(formatCount(t.trips))),
+        row('Congestion', CongestionTag(t.level)),
+        row('Average speed', value(t.avgSpeedKmh == null ? 'Too few trips' : '${t.avgSpeedKmh!.round()} km/h')),
+        row('Average travel time', value(minutesText(t.avgMinutes))),
+        row('Population movement', value(movementText(t))),
+      ],
     ]);
   }
 }
 
 /// "320 in, 290 out".
-String movementText(CityTraffic t) {
+String movementText(DistrictTraffic t) {
   String part(int? n) => n == null ? 'under 5' : formatCount(n);
   return '${part(t.inbound)} in, ${part(t.outbound)} out';
 }

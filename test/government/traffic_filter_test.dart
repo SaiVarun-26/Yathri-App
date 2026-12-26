@@ -40,8 +40,17 @@ void main() {
     expect(filter.apply(trips, now).map((t) => t.hourStart.day), [1, 2]);
   });
 
+  test('an hour and a part of the day replace each other', () {
+    final hour = const TrafficFilter().withDayPart(DayPart.morning).withHour(18);
+    expect([for (var h = 0; h < 24; h++) if (hour.containsHour(h)) h], [18]);
+    expect(hour.withDayKind(DayKind.weekend).hour, 18);
+    final evening = hour.withDayPart(DayPart.evening);
+    expect([for (var h = 0; h < 24; h++) if (evening.containsHour(h)) h], [17, 18, 19, 20]);
+    expect(hour.withHour(null), const TrafficFilter());
+  });
+
   test('filters combine', () {
-    final filter = const TrafficFilter().copyWith(dayPart: DayPart.evening, dayKind: DayKind.weekend);
+    final filter = const TrafficFilter().withDayPart(DayPart.evening).withDayKind(DayKind.weekend);
     final wanted = summary(at: DateTime(2026, 12, 26, 18)); // Saturday evening
     expect(
       filter.apply([

@@ -4,20 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../trips/presentation/mode_visuals.dart';
-import '../../domain/city_traffic.dart';
+import '../../domain/district.dart';
+import '../../domain/district_traffic.dart';
 import '../../domain/tamil_nadu.dart';
+import '../../domain/travel_totals.dart';
 import '../../providers/admin_providers.dart';
+import '../../services/report_export.dart';
 import '../portal_theme.dart';
-import 'city_hover_card.dart';
+import 'district_hover_card.dart';
 import 'portal_widgets.dart';
 
-/// Figures beside the map: every city for the state, or one city in detail.
+/// Figures beside the map: every district for the state, or one in detail.
 class TrafficPanel extends ConsumerWidget {
   const TrafficPanel({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final city = ref.watch(selectedCityProvider);
+    final district = ref.watch(selectedDistrictProvider);
     return ColoredBox(
       color: PortalColors.surface,
       child: AnimatedSwitcher(
@@ -27,9 +30,9 @@ class TrafficPanel extends ConsumerWidget {
           fit: StackFit.expand,
           children: [...previous, ?current],
         ),
-        child: city == null
+        child: district == null
             ? const _StatePanel(key: ValueKey('state'))
-            : _CityPanel(key: ValueKey(city.id), city: city),
+            : _DistrictPanel(key: ValueKey(district.id), district: district),
       ),
     );
   }
@@ -41,13 +44,13 @@ class _StatePanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final cities = ref.watch(cityTrafficProvider);
+    final districts = ref.watch(districtTrafficProvider);
     final trips = ref.watch(filteredTripsProvider).value ?? const [];
-    final model = ref.watch(congestionModelProvider);
-    final visible = cities.where((c) => c.hasData).toList();
-    final hidden = cities.where((c) => !c.hasData).map((c) => c.city.name).toList();
-    final delay = model.delay(trips);
-    final speed = CongestionModel.averageKmh(trips);
+    final totals = TravelTotals.of(trips, ref.watch(congestionModelProvider));
+    final visible = districts.where((c) => c.hasData).toList();
+    final hidden = districts.where((c) => !c.hasData).map((c) => c.district.name).toList();
+    final delay = totals.delay;
+    final speed = totals.speedKmh;
 
     return ListView(
       key: const PageStorageKey('portal-state'),
@@ -66,12 +69,13 @@ class _StatePanel extends ConsumerWidget {
                 label: 'Extra travel time',
                 colour: PortalColors.congestion(delay == null ? null : CongestionLevel.of(delay)),
               ),
-              PortalFigure(value: '${visible.length} of ${cities.length}', label: 'Cities with data'),
+              PortalFigure(value: minutesText(totals.avgMinutes), label: 'Average travel time'),
+              PortalFigure(value: '${visible.length} of ${districts.length}', label: 'Districts with data'),
             ]),
-            const PortalHeading('Cities', note: 'Select a city to see its heatmap.'),
+            const PortalHeading('Districts', note: 'Select one to see its heatmap.'),
           ]),
         ),
-        for (final c in visible) _CityRow(traffic: c),
+        for (final c in visible) _DistrictRow(traffic: c),
         if (hidden.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -85,25 +89,25 @@ class _StatePanel extends ConsumerWidget {
   }
 }
 
-class _CityRow extends ConsumerWidget {
-  const _CityRow({required this.traffic});
-  final CityTraffic traffic;
+class _DistrictRow extends ConsumerWidget {
+  const _DistrictRow({required this.traffic});
+  final DistrictTraffic traffic;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final t = traffic;
-    final hovered = ref.watch(hoveredCityProvider.select((c) => c == t.city));
+    final hovered = ref.watch(hoveredDistrictProvider.select((c) => c == t.district));
     return Material(
       color: hovered ? PortalColors.hover : Colors.transparent,
       child: InkWell(
         onTap: () {
-          ref.read(hoveredCityProvider.notifier).clear(t.city);
-          ref.read(selectedCityProvider.notifier).select(t.city);
+          ref.read(hoveredDistrictProvider.notifier).clear(t.district);
+          ref.read(selectedDistrictProvider.notifier).select(t.district);
         },
         onHover: (over) {
-          final notifier = ref.read(hoveredCityProvider.notifier);
-          over ? notifier.set(t.city) : notifier.clear(t.city);
+          final notifier = ref.read(hoveredDistrictProvider.notifier);
+          over ? notifier.set(t.district) : notifier.clear(t.district);
         },
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
@@ -112,7 +116,7 @@ class _CityRow extends ConsumerWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t.city.name, style: theme.textTheme.titleMedium),
+                Text(t.district.name, style: theme.textTheme.titleMedium),
                 const SizedBox(height: 2),
                 CongestionTag(t.level),
               ]),
@@ -135,17 +139,19 @@ class _CityRow extends ConsumerWidget {
   }
 }
 
-class _CityPanel extends ConsumerWidget {
-  const _CityPanel({super.key, required this.city});
-  final City city;
+class _DistrictPanel extends ConsumerWidget {
+  const _DistrictPanel({super.key, required this.district});
+  final District district;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final t = ref.watch(cityTrafficProvider).firstWhere((c) => c.city == city);
-    final detail = ref.watch(cityDetailProvider(city));
+    final t = ref.watch(districtTrafficProvider).firstWhere((c) => c.district == district);
+    final detail = ref.watch(districtDetailProvider(district));
+    final hours = ref.watch(dayHoursProvider(district));
     final modes = detail.summary.modeShare.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final net = t.netMovement;
+    final scale = math.max(1, ref.watch(mapScaleProvider));
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -154,12 +160,12 @@ class _CityPanel extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 8)),
-            onPressed: () => ref.read(selectedCityProvider.notifier).select(null),
+            onPressed: () => ref.read(selectedDistrictProvider.notifier).select(null),
             icon: const Icon(Icons.arrow_back_rounded, size: 18),
             label: const Text('Tamil Nadu'),
           ),
         ),
-        Text(city.name, style: theme.textTheme.headlineMedium),
+        Text(district.name, style: theme.textTheme.headlineMedium),
         const SizedBox(height: 4),
         CongestionTag(t.level),
         const SizedBox(height: 16),
@@ -180,15 +186,16 @@ class _CityPanel extends ConsumerWidget {
               label: 'Extra travel time',
               colour: PortalColors.congestion(t.level),
             ),
+            PortalFigure(value: minutesText(t.avgMinutes), label: 'Average travel time'),
             PortalFigure(
               value: net == null ? '–' : '${net > 0 ? '+' : net < 0 ? '−' : ''}${formatCount(net.abs())}',
               label: 'Net arrivals',
             ),
           ]),
           const PortalHeading('Population movement'),
-          Text('${movementText(t)}, counting trips that cross the city limit.', style: theme.textTheme.bodyMedium),
+          Text('${movementText(t)}, counting trips that cross the district border.', style: theme.textTheme.bodyMedium),
           const PortalHeading('Trips by hour'),
-          HourChart(hourly: detail.summary.hourly, peaks: detail.summary.peakHours, height: 90),
+          HourChart(hourly: hours.hourly, peaks: hours.marked, height: 90),
           const PortalHeading('How people travel'),
           for (final m in modes.take(6)) ShareRow(icon: m.key.icon, label: m.key.label, share: m.value),
           PortalHeading(
@@ -203,7 +210,7 @@ class _CityPanel extends ConsumerWidget {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: PortalColors.density(math.sqrt(cell.weight / detail.heat.first.weight)),
+                    color: PortalColors.density(math.sqrt(cell.weight / scale)),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),

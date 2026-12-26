@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../trips/domain/zone.dart';
+import 'district.dart';
 
-/// An urban area the portal reports on: a centre and the radius that covers
-/// its continuous built-up area.
+/// A large town: a centre and the radius that covers its built-up area. Used
+/// to name areas and to place the sample data.
 @immutable
 class City {
   const City(this.id, this.name, this.lat, this.lng, this.radiusKm);
@@ -17,10 +18,10 @@ class City {
   final double radiusKm;
 }
 
-/// A well-known neighbourhood, used only to give a 1 km zone a readable name.
+/// A well-known neighbourhood, used to give a 1 km zone a readable name.
 @immutable
-class _Locality {
-  const _Locality(this.name, this.lat, this.lng);
+class Locality {
+  const Locality(this.name, this.lat, this.lng);
   final String name;
   final double lat;
   final double lng;
@@ -57,83 +58,61 @@ abstract final class TamilNadu {
     City('udhagamandalam', 'Udhagamandalam', 11.4102, 76.6950, 7),
   ];
 
-  static const _localities = <_Locality>[
+  static const localities = <Locality>[
     // Chennai
-    _Locality('George Town', 13.0950, 80.2890),
-    _Locality('Egmore', 13.0790, 80.2610),
-    _Locality('T. Nagar', 13.0410, 80.2340),
-    _Locality('Mylapore', 13.0330, 80.2680),
-    _Locality('Adyar', 13.0060, 80.2570),
-    _Locality('Guindy', 13.0080, 80.2130),
-    _Locality('Velachery', 12.9790, 80.2210),
-    _Locality('Anna Nagar', 13.0850, 80.2100),
-    _Locality('Koyambedu', 13.0690, 80.1950),
-    _Locality('Perambur', 13.1170, 80.2330),
-    _Locality('Madhavaram', 13.1490, 80.2300),
-    _Locality('Tiruvottiyur', 13.1600, 80.3010),
-    _Locality('Ambattur', 13.1140, 80.1550),
-    _Locality('Avadi', 13.1150, 80.1010),
-    _Locality('Porur', 13.0360, 80.1580),
-    _Locality('Poonamallee', 13.0480, 80.0950),
-    _Locality('Meenambakkam', 12.9870, 80.1760),
-    _Locality('Pallavaram', 12.9680, 80.1500),
-    _Locality('Chromepet', 12.9520, 80.1400),
-    _Locality('Tambaram', 12.9250, 80.1170),
-    _Locality('Medavakkam', 12.9200, 80.1920),
-    _Locality('Thoraipakkam', 12.9420, 80.2360),
-    _Locality('Sholinganallur', 12.9010, 80.2280),
-    _Locality('Siruseri', 12.8330, 80.2200),
-    _Locality('Vandalur', 12.8920, 80.0810),
+    Locality('George Town', 13.0950, 80.2890),
+    Locality('Egmore', 13.0790, 80.2610),
+    Locality('T. Nagar', 13.0410, 80.2340),
+    Locality('Mylapore', 13.0330, 80.2680),
+    Locality('Adyar', 13.0060, 80.2570),
+    Locality('Guindy', 13.0080, 80.2130),
+    Locality('Velachery', 12.9790, 80.2210),
+    Locality('Anna Nagar', 13.0850, 80.2100),
+    Locality('Koyambedu', 13.0690, 80.1950),
+    Locality('Perambur', 13.1170, 80.2330),
+    Locality('Madhavaram', 13.1490, 80.2300),
+    Locality('Tiruvottiyur', 13.1600, 80.3010),
+    Locality('Ambattur', 13.1140, 80.1550),
+    Locality('Avadi', 13.1150, 80.1010),
+    Locality('Porur', 13.0360, 80.1580),
+    Locality('Poonamallee', 13.0480, 80.0950),
+    Locality('Meenambakkam', 12.9870, 80.1760),
+    Locality('Pallavaram', 12.9680, 80.1500),
+    Locality('Chromepet', 12.9520, 80.1400),
+    Locality('Tambaram', 12.9250, 80.1170),
+    Locality('Medavakkam', 12.9200, 80.1920),
+    Locality('Thoraipakkam', 12.9420, 80.2360),
+    Locality('Sholinganallur', 12.9010, 80.2280),
+    Locality('Siruseri', 12.8330, 80.2200),
+    Locality('Vandalur', 12.8920, 80.0810),
     // Coimbatore
-    _Locality('Gandhipuram', 11.0180, 76.9670),
-    _Locality('R.S. Puram', 11.0080, 76.9480),
-    _Locality('Peelamedu', 11.0270, 77.0030),
-    _Locality('Singanallur', 10.9990, 77.0290),
-    _Locality('Ukkadam', 10.9890, 76.9600),
-    _Locality('Saravanampatti', 11.0790, 77.0020),
+    Locality('Gandhipuram', 11.0180, 76.9670),
+    Locality('R.S. Puram', 11.0080, 76.9480),
+    Locality('Peelamedu', 11.0270, 77.0030),
+    Locality('Singanallur', 10.9990, 77.0290),
+    Locality('Ukkadam', 10.9890, 76.9600),
+    Locality('Saravanampatti', 11.0790, 77.0020),
     // Madurai
-    _Locality('Periyar', 9.9157, 78.1118),
-    _Locality('Mattuthavani', 9.9440, 78.1560),
-    _Locality('Thiruparankundram', 9.8810, 78.0730),
+    Locality('Periyar', 9.9157, 78.1118),
+    Locality('Mattuthavani', 9.9440, 78.1560),
+    Locality('Thiruparankundram', 9.8810, 78.0730),
     // Tiruchirappalli
-    _Locality('Srirangam', 10.8620, 78.6900),
-    _Locality('Thillai Nagar', 10.8280, 78.6830),
-    _Locality('Cantonment', 10.7990, 78.6800),
+    Locality('Srirangam', 10.8620, 78.6900),
+    Locality('Thillai Nagar', 10.8280, 78.6830),
+    Locality('Cantonment', 10.7990, 78.6800),
   ];
 
   /// A locality only names zones this close to it.
   static const _localityReachKm = 3.0;
 
-  // Zones repeat across thousands of trips, so each is resolved once.
-  static final _cityCache = <Zone, City?>{};
+  // Zones repeat across thousands of trips, so each is named once.
   static final _nameCache = <Zone, String>{};
-
-  static City? cityById(String? id) {
-    for (final c in cities) {
-      if (c.id == id) return c;
-    }
-    return null;
-  }
-
-  /// The city whose urban area contains [zone], or null outside all of them.
-  static City? cityOf(Zone zone) => _cityCache.putIfAbsent(zone, () {
-        City? best;
-        var bestShare = 1.0;
-        for (final c in cities) {
-          final share = _km(zone.centerLat, zone.centerLng, c.lat, c.lng) / c.radiusKm;
-          if (share <= bestShare) {
-            best = c;
-            bestShare = share;
-          }
-        }
-        return best;
-      });
 
   /// A readable name for a zone: "Guindy", "Guindy NE", "Salem, 4 km S".
   static String nameOf(Zone zone) => _nameCache.putIfAbsent(zone, () {
-        _Locality? near;
+        Locality? near;
         var nearKm = _localityReachKm;
-        for (final l in _localities) {
+        for (final l in localities) {
           final km = _km(zone.centerLat, zone.centerLng, l.lat, l.lng);
           if (km < nearKm) {
             near = l;
@@ -155,8 +134,14 @@ abstract final class TamilNadu {
             cityKm = km;
           }
         }
-        if (cityKm < 1) return '${city.name} centre';
-        return '${city.name}, ${cityKm.round()} km ${_compass(city.lat, city.lng, zone)}';
+        // Far from every listed city, the district says more.
+        final district = cityKm > 12 ? District.of(zone) : null;
+        final (name, lat, lng) = district == null
+            ? (city.name, city.lat, city.lng)
+            : ('${district.name} district', district.lat, district.lng);
+        final km = _km(zone.centerLat, zone.centerLng, lat, lng);
+        if (km < 1) return '$name centre';
+        return '$name, ${km.round()} km ${_compass(lat, lng, zone)}';
       });
 
   static String _compass(double lat, double lng, Zone zone) {
