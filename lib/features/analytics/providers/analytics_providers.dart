@@ -148,9 +148,16 @@ final alertsProvider = StreamProvider<List<LocalAlert>>((ref) {
   if (session == null || !session.cloud) {
     return Stream.value(const <LocalAlert>[]);
   }
-  final now = DateTime.now();
-  return ref
-      .watch(alertsRepositoryProvider)
-      .watch()
-      .map((list) => list.where((a) => a.isActive(now)).toList());
+  return ref.watch(alertsRepositoryProvider).watch();
+});
+
+/// Alerts still in force. Follows the clock, so an alert disappears when it
+/// expires even if the app stays open.
+final activeAlertsProvider = Provider<List<LocalAlert>>((ref) {
+  final now = ref.watch(nowProvider);
+  final alerts = ref.watch(alertsProvider).value ?? const <LocalAlert>[];
+  return [
+    for (final a in alerts)
+      if (a.isActive(now)) a,
+  ];
 });

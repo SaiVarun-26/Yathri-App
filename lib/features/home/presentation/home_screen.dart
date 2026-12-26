@@ -33,7 +33,7 @@ class HomeScreen extends ConsumerWidget {
     final summary = ref.watch(homeSummaryProvider);
     final profile = ref.watch(fuelProfileValueProvider);
     final reminders = ref.watch(remindersProvider);
-    final alerts = ref.watch(alertsProvider).value ?? const <LocalAlert>[];
+    final alerts = ref.watch(activeAlertsProvider);
     final tracking = ref.watch(trackingProvider);
     final maintenance = ref.watch(maintenanceProvider);
     final loading = ref.watch(tripsProvider).isLoading;
@@ -47,6 +47,7 @@ class HomeScreen extends ConsumerWidget {
         color: AppColors.forest,
         onRefresh: () => ref.read(tripsProvider.notifier).importPending(),
         child: ListView(
+          key: const PageStorageKey('home'),
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),

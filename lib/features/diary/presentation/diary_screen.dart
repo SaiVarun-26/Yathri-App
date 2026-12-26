@@ -33,6 +33,7 @@ class DiaryScreen extends ConsumerWidget {
 
     return SafeArea(
       child: CustomScrollView(
+        key: const PageStorageKey('diary'),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -246,9 +247,13 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
       child: TextField(
+        key: const PageStorageKey('diary-search'),
         controller: _controller,
         textInputAction: TextInputAction.search,
-        onChanged: (v) => ref.read(diaryQueryProvider.notifier).set(v),
+        onChanged: (v) {
+          ref.read(diaryQueryProvider.notifier).set(v);
+          setState(() {}); // shows or hides the clear button
+        },
         decoration: InputDecoration(
           hintText: 'Search a place or transport mode',
           prefixIcon: const Icon(Icons.search_rounded),
@@ -319,40 +324,36 @@ class _FilterBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: DiaryFilterKind.values.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final kind = DiaryFilterKind.values[i];
-          final selected = filter.kind == kind;
-          return ChoiceChip(
+    return ChipStrip(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      children: [
+        for (final kind in DiaryFilterKind.values)
+          ChoiceChip(
             avatar: kind == DiaryFilterKind.custom
                 ? Icon(
                     Icons.calendar_month_rounded,
                     size: 18,
-                    color: selected ? AppColors.naturalWhite : AppColors.forest,
+                    color: filter.kind == kind
+                        ? AppColors.naturalWhite
+                        : AppColors.forest,
                   )
                 : null,
             label: Text(_label(kind)),
-            selected: selected,
+            selected: filter.kind == kind,
             showCheckmark: false,
             selectedColor: AppColors.forest,
             backgroundColor: AppColors.naturalWhite,
             side: const BorderSide(color: AppColors.line),
             labelStyle: TextStyle(
-              color: selected ? AppColors.naturalWhite : AppColors.ink,
+              color: filter.kind == kind
+                  ? AppColors.naturalWhite
+                  : AppColors.ink,
             ),
             onSelected: (_) => kind == DiaryFilterKind.custom
                 ? _pickDates(context, ref)
                 : ref.read(diaryFilterProvider.notifier).select(kind),
-          );
-        },
-      ),
+          ),
+      ],
     );
   }
 }

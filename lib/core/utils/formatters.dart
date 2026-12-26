@@ -9,6 +9,9 @@ abstract final class Fmt {
 
   static String km(double km) => km < 10 ? '${km.toStringAsFixed(1)} km' : '${km.round()} km';
 
+  /// The word joiner keeps "km/h" from being split across two lines.
+  static String kmh(double v) => '${v.round()} km/\u2060h';
+
   static String duration(Duration d) {
     if (d.inMinutes < 1) return '${d.inSeconds} sec';
     if (d.inHours < 1) return '${d.inMinutes} min';

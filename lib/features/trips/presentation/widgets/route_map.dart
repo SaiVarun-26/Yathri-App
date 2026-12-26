@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/geo/base_map.dart';
 import '../../../../core/theme/app_colors.dart';
 
 /// OpenStreetMap-backed map with disk-cached tiles (flutter_map's built-in
@@ -13,7 +14,7 @@ class RouteMap extends StatefulWidget {
     this.live,
     this.followLive = false,
     this.interactive = true,
-    this.fallbackCenter = const LatLng(10.0159, 76.3419), // Kochi
+    this.fallbackCenter = const LatLng(13.0827, 80.2707), // Chennai
   });
 
   final List<LatLng> route;
@@ -89,11 +90,7 @@ class _RouteMapState extends State<RouteMap> with SingleTickerProviderStateMixin
         onMapReady: () => _ready = true,
       ),
       children: [
-        TileLayer(
-          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'in.yathri.yathri',
-          maxNativeZoom: 19,
-        ),
+        BaseMap.tiles(packageName: 'in.yathri.yathri'),
         if (route.length >= 2)
           PolylineLayer(polylines: [
             Polyline(points: route, strokeWidth: 8, color: Colors.white, borderStrokeWidth: 0),
@@ -117,6 +114,7 @@ class _RouteMapState extends State<RouteMap> with SingleTickerProviderStateMixin
           if (widget.live != null)
             Marker(point: widget.live!, width: 36, height: 36, child: const _LiveDot()),
         ]),
+        const MapAttribution(),
       ],
     );
   }
@@ -146,7 +144,17 @@ class _LiveDot extends StatefulWidget {
 
 class _LiveDotState extends State<_LiveDot> with SingleTickerProviderStateMixin {
   late final AnimationController _pulse =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
 
   @override
   void dispose() {

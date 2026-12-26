@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/soft_card.dart';
 import '../../providers/tracking_providers.dart';
 import '../../services/tracking_service.dart';
 import '../../services/trip_detection_engine.dart';
@@ -67,19 +66,35 @@ class StatusCard extends ConsumerWidget {
         ),
         boxShadow: const [BoxShadow(color: Color(0x1A402C14), blurRadius: 28, offset: Offset(0, 10))],
       ),
-      child: SoftCard(
-        color: Colors.transparent,
-        padding: const EdgeInsets.all(20),
-        child: AnimatedSwitcher(
+      child: Material(
+        type: MaterialType.transparency,
+        // Grows and shrinks smoothly; the phases are not all the same height.
+        child: AnimatedSize(
           duration: const Duration(milliseconds: 350),
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(anim),
-              child: child,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(anim),
+                  child: child,
+                ),
+              ),
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  // Outgoing phase fades without holding the old height.
+                  for (final p in previous) Positioned(top: 0, left: 0, right: 0, child: p),
+                  ?current,
+                ],
+              ),
+              child: KeyedSubtree(key: ValueKey(key), child: body),
             ),
           ),
-          child: KeyedSubtree(key: ValueKey(key), child: body),
         ),
       ),
     );
@@ -182,7 +197,7 @@ class _TravellingState extends State<_Travelling> {
         Row(children: [
           stat(Fmt.km(t.liveDistanceM / 1000), 'Distance'),
           stat(Fmt.duration(elapsed), 'Time'),
-          stat('${t.liveSpeedKmh.round()} km/h', 'Speed'),
+          stat(Fmt.kmh(t.liveSpeedKmh), 'Speed'),
         ]),
       ],
     );
@@ -251,9 +266,14 @@ class _PulseIconState extends State<_PulseIcon> with SingleTickerProviderStateMi
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.pulsing) _c.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Stay still for people who have turned animations off.
+    if (widget.pulsing && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_c.isAnimating) _c.repeat();
+    } else {
+      _c.stop();
+    }
   }
 
   @override

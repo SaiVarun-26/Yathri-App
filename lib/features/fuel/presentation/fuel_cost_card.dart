@@ -127,6 +127,9 @@ class _HowItWorks extends ConsumerWidget {
     return Theme(
       data: theme.copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
+        // Stays open or closed as you switch tabs. Without a key of its own it
+        // would share the page's saved scroll position.
+        key: const PageStorageKey('fuel-explained'),
         tilePadding: EdgeInsets.zero,
         childrenPadding: EdgeInsets.zero,
         title: Text(

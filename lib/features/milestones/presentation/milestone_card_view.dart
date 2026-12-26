@@ -49,7 +49,7 @@ class MilestoneCardView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(card.period,
-                  style: const TextStyle(color: AppColors.gold, fontSize: 12, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(color: AppColors.goldSoft, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
             const Spacer(),
             if (mode != null) Icon(mode.icon, color: AppColors.gold),

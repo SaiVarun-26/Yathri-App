@@ -15,7 +15,6 @@ Future<void> main() async {
     debugPrint('Unhandled error: $error');
     return true;
   };
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.dark,

@@ -50,6 +50,7 @@ class InsightsScreen extends ConsumerWidget {
 
     return SafeArea(
       child: ListView(
+        key: const PageStorageKey('insights'),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -61,7 +62,14 @@ class InsightsScreen extends ConsumerWidget {
             showSelectedIcon: false,
             segments: [
               for (final p in InsightPeriod.values)
-                ButtonSegment(value: p, label: Text(p.label)),
+                ButtonSegment(
+                  value: p,
+                  // Shrinks rather than breaking inside the button.
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(p.label, maxLines: 1),
+                  ),
+                ),
             ],
             selected: {period},
             onSelectionChanged: (s) =>
@@ -79,7 +87,7 @@ class InsightsScreen extends ConsumerWidget {
                   ('${o.tripCount}', 'Total trips'),
                   (Fmt.duration(o.travelTime), 'Total travel time'),
                   (
-                    o.avgSpeedKmh == 0 ? '–' : '${o.avgSpeedKmh.round()} km/h',
+                    o.avgSpeedKmh == 0 ? '–' : Fmt.kmh(o.avgSpeedKmh),
                     'Average speed',
                   ),
                   (o.favouriteMode?.mode.label ?? '–', 'Favourite transport'),

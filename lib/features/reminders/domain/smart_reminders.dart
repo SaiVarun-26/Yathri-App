@@ -34,10 +34,6 @@ class RecurringPattern {
       DateFormat('h:mm a').format(DateTime(2000, 1, 1, minuteOfDay ~/ 60, minuteOfDay % 60));
 
   String get timeLabel => labelFor(medianMinuteOfDay);
-  /// "around 8:30 AM" when departures are tightly clustered, otherwise a range.
-  String get departureLabel => windowEndMinute - windowStartMinute < 10
-      ? 'around $timeLabel'
-      : 'between ${labelFor(windowStartMinute)} and ${labelFor(windowEndMinute)}';
 }
 
 @immutable

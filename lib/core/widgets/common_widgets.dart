@@ -64,6 +64,20 @@ class StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Two columns of double-size text no longer fit on a phone.
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    if (scale > 1.6 && MediaQuery.sizeOf(context).width < 500) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) SizedBox(height: rowGap),
+            StatTile(value: tiles[i].$1, label: tiles[i].$2),
+          ],
+        ],
+      );
+    }
+
     final rows = <Widget>[];
     for (var i = 0; i < tiles.length; i += 2) {
       final left = tiles[i];
@@ -133,6 +147,48 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps lines readable on tablets, foldables and landscape phones instead of
+/// stretching cards across the whole screen.
+class ReadableWidth extends StatelessWidget {
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 720});
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
+}
+
+/// One line of chips that scrolls sideways. Its height follows the font size,
+/// so labels are never cut off.
+class ChipStrip extends StatelessWidget {
+  const ChipStrip({super.key, required this.children, this.padding = EdgeInsets.zero});
+  final List<Widget> children;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    // Keeps its sideways position apart from the page's saved scroll position.
+    key: const PageStorageKey('chips'),
+    scrollDirection: Axis.horizontal,
+    physics: const BouncingScrollPhysics(),
+    padding: padding,
+    child: Row(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          children[i],
+        ],
+      ],
+    ),
+  );
 }
 
 /// Small coloured pill.

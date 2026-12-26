@@ -9,7 +9,7 @@ import '../../trips/domain/trip.dart';
 import 'traffic_analyzer.dart';
 import 'travel_analytics.dart';
 
-enum InsightKind { behaviour, commute, carbon, money, trend, timing, traffic, place }
+enum InsightKind { behaviour, commute, money, trend, timing, traffic }
 
 @immutable
 class Insight {

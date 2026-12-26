@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,13 +38,16 @@ class TripDetailScreen extends ConsumerWidget {
     final route = trip.route.map((p) => LatLng(p.lat, p.lng)).toList();
     final segments = TripSegments.of(trip);
     final cost = FuelCalculator.tripCost(trip, ref.watch(fuelProfileValueProvider));
+    final screen = MediaQuery.sizeOf(context);
+    // Centre the page on tablets; leave room for it in landscape.
+    final side = math.max(20.0, (screen.width - 720) / 2);
 
     return Scaffold(
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         slivers: [
           SliverAppBar(
-            expandedHeight: 320,
+            expandedHeight: math.min(320, screen.height * 0.45),
             pinned: true,
             backgroundColor: AppColors.ivory,
             leading: Padding(
@@ -50,6 +55,7 @@ class TripDetailScreen extends ConsumerWidget {
               child: CircleAvatar(
                 backgroundColor: AppColors.naturalWhite,
                 child: IconButton(
+                  tooltip: 'Back',
                   icon: const Icon(Icons.arrow_back_rounded),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -66,7 +72,7 @@ class TripDetailScreen extends ConsumerWidget {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+            padding: EdgeInsets.fromLTRB(side, 8, side, 40),
             sliver: SliverList.list(children: [
               const SizedBox(height: 12),
               Row(children: [
@@ -79,10 +85,15 @@ class TripDetailScreen extends ConsumerWidget {
                       '${Fmt.dayHeading(trip.startTime, DateTime.now())}, ${Fmt.time(trip.startTime)}',
                       style: theme.textTheme.bodySmall,
                     ),
+                    if (trip.userCorrectedMode || trip.modeIsUncertain)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: trip.userCorrectedMode
+                            ? const Pill('Confirmed by you')
+                            : const Pill('Not sure', color: AppColors.terracottaText, background: AppColors.terracottaSoft),
+                      ),
                   ]),
                 ),
-                if (trip.userCorrectedMode) const Pill('Confirmed by you'),
-                if (trip.modeIsUncertain) const Pill('Not sure', color: AppColors.terracotta, background: AppColors.terracottaSoft),
               ]),
               const SizedBox(height: 20),
               SoftCard(
@@ -96,7 +107,7 @@ class TripDetailScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               SoftCard(
                 child: Column(children: [
-                  Row(children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: StatTile(value: Fmt.km(trip.distanceKm), label: 'Distance')),
                     Expanded(child: StatTile(value: Fmt.duration(trip.duration), label: 'Duration')),
                     Expanded(
@@ -106,9 +117,9 @@ class TripDetailScreen extends ConsumerWidget {
                             accent: AppColors.terracotta)),
                   ]),
                   const Divider(height: 32),
-                  Row(children: [
-                    Expanded(child: StatTile(value: '${trip.avgSpeedKmh.round()} km/h', label: 'Average speed')),
-                    Expanded(child: StatTile(value: '${trip.maxSpeedKmh.round()} km/h', label: 'Max speed')),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: StatTile(value: Fmt.kmh(trip.avgSpeedKmh), label: 'Average speed')),
+                    Expanded(child: StatTile(value: Fmt.kmh(trip.maxSpeedKmh), label: 'Max speed')),
                     Expanded(
                         child: StatTile(
                             value: '${(trip.co2SavedGrams / 1000).toStringAsFixed(2)} kg',
@@ -118,7 +129,7 @@ class TripDetailScreen extends ConsumerWidget {
                   Row(children: [
                     Expanded(
                         child: StatTile(
-                            value: '${RewardsEngine.pointsForTrip(trip)}', label: 'Eco points', accent: AppColors.gold)),
+                            value: '${RewardsEngine.pointsForTrip(trip)}', label: 'Eco points', accent: AppColors.goldText)),
                     const Expanded(child: SizedBox.shrink()),
                     const Expanded(child: SizedBox.shrink()),
                   ]),
@@ -265,7 +276,10 @@ class _PlaceRow extends ConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(children: [
-          SizedBox(width: 48, child: Text(label, style: theme.textTheme.bodySmall)),
+          SizedBox(
+            width: MediaQuery.textScalerOf(context).scale(48),
+            child: Text(label, style: theme.textTheme.bodySmall),
+          ),
           Expanded(child: Text(namer.name(zone), style: theme.textTheme.titleMedium)),
           const Icon(Icons.edit_outlined, size: 18, color: AppColors.inkMuted),
         ]),

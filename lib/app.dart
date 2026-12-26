@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
@@ -20,6 +21,7 @@ class YathriApp extends ConsumerWidget {
       title: 'Yathri',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) => _Orientation(child: child ?? const SizedBox.shrink()),
       home: settings.when(
         loading: () => const Scaffold(body: SizedBox.shrink()),
         error: (_, _) => const OnboardingScreen(),
@@ -30,4 +32,32 @@ class YathriApp extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Phones stay upright; tablets and unfolded foldables may turn. Follows the
+/// screen, so unfolding a device takes effect at once.
+class _Orientation extends StatefulWidget {
+  const _Orientation({required this.child});
+  final Widget child;
+
+  @override
+  State<_Orientation> createState() => _OrientationState();
+}
+
+class _OrientationState extends State<_Orientation> {
+  bool? _large;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if (size.isEmpty) return; // not laid out yet
+    final large = size.shortestSide >= 600;
+    if (large == _large) return;
+    _large = large;
+    SystemChrome.setPreferredOrientations(large ? const [] : const [DeviceOrientation.portraitUp]);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -107,8 +107,6 @@ class MaintenanceStatus {
 
   bool get due => kmSinceService >= intervalKm;
   double get fraction => (kmSinceService / intervalKm).clamp(0.0, 1.0);
-  double get kmLeft =>
-      (intervalKm - kmSinceService).clamp(0.0, double.infinity);
 }
 
 /// Fuel used and spent over one period.
