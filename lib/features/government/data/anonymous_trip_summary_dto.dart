@@ -1,3 +1,4 @@
+import '../../../core/utils/india_time.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/zone.dart';
 import '../domain/anonymous_trip_summary.dart';
@@ -8,7 +9,7 @@ abstract final class AnonymousTripSummaryDto {
         'destinationZone': s.destinationZone.id,
         'mode': s.mode.name,
         'distanceKm': s.distanceKm,
-        'hour': s.hourStart.millisecondsSinceEpoch,
+        'hour': IndiaTime.toEpoch(s.hourStart),
         'durationMin': s.durationMinutes,
       };
 
@@ -17,7 +18,7 @@ abstract final class AnonymousTripSummaryDto {
         destinationZone: Zone.parse(j['destinationZone'] as String),
         mode: TransportMode.fromName(j['mode'] as String?),
         distanceKm: (j['distanceKm'] as num).toDouble(),
-        hourStart: DateTime.fromMillisecondsSinceEpoch((j['hour'] as num).toInt()),
+        hourStart: IndiaTime.fromEpoch((j['hour'] as num).toInt()),
         durationMinutes: (j['durationMin'] as num?)?.toInt() ?? 0,
       );
 }

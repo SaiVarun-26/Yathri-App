@@ -33,7 +33,9 @@ class ModeRefiner {
   }
 
   Trip _refineOne(ModeClassifier classifier, Trip t) {
-    if (t.userCorrectedMode || t.route.length < 3) return t;
+    // A trip shared from the background has been refined already; changing it
+    // now would show the user something other than what was sent.
+    if (t.userCorrectedMode || t.sharedWithGovernment || t.route.length < 3) return t;
     final result = classifier.classify(t.route);
     if (result.mode == TransportMode.unknown) return t;
     return t.copyWith(

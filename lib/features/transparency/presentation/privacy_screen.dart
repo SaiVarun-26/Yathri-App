@@ -32,6 +32,7 @@ class PrivacyScreen extends ConsumerWidget {
 
     return SafeArea(
       child: ListView(
+        key: const PageStorageKey('privacy'),
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
@@ -162,6 +163,7 @@ class _StoredCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final s = ref.watch(storedDataSummaryProvider);
+    final backedUp = ref.watch(authSessionProvider).value?.cloud ?? false;
     return SoftCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -173,8 +175,22 @@ class _StoredCard extends ConsumerWidget {
         ]),
         const SizedBox(height: 14),
         Text(
-          'Each trip keeps its exact route, start and end, mode, distance and cost on this phone only. '
-          'Your own names for places and your vehicle details are stored here too.',
+          'Exact routes, your own names for places and your vehicle details are kept on this phone only. '
+          'They are left out of Google\'s phone backup too.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          backedUp
+              ? 'So a new phone can restore your diary, your private Yathri account keeps a copy of each trip '
+                  'without its route: start and end area, times, mode, distance and cost. Only you can read it.'
+              : 'Cloud backup is off, so everything else about your trips is on this phone only as well.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'To draw maps and name areas, the app asks OpenStreetMap and your phone\'s map service about that '
+          'neighbourhood. Your trips and identity are not sent.',
           style: theme.textTheme.bodySmall,
         ),
       ]),
@@ -204,7 +220,7 @@ class _Ledger extends StatelessWidget {
         for (final t in const [
           'Your name, phone number or email',
           'Exact GPS locations',
-          'Your routes and travel history',
+          'Your routes',
           'Any ID that could link trips to you',
         ])
           row(Icons.block_rounded, AppColors.danger, t),
@@ -215,7 +231,8 @@ class _Ledger extends StatelessWidget {
           'Start and end area (about 1 km wide)',
           'Mode of transport',
           'Distance, rounded to 0.5 km',
-          'Hour of travel and duration (rounded to 5 min)',
+          'Duration, rounded to 5 minutes',
+          'Date and hour of travel, never the exact time',
         ])
           row(Icons.check_circle_rounded, AppColors.forest, t),
         const SizedBox(height: 10),

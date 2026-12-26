@@ -45,9 +45,12 @@ class TripRepositoryImpl implements TripRepository {
         final existing = {for (final d in await _local.readAll()) d.id: d};
         final added = <TripDto>[];
         for (final p in pending) {
-          if (!existing.containsKey(p.id)) {
+          final known = existing[p.id];
+          if (known == null) {
             existing[p.id] = p;
             added.add(p);
+          } else if (p.shared && !known.shared && !known.userCorrected) {
+            existing[p.id] = p; // shared from the background meanwhile
           }
         }
         await _local.writeAll(existing.values.toList());

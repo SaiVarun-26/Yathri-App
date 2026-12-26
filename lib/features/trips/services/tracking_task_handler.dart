@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../government/services/background_sharing.dart';
 import '../../reminders/data/commute_snapshot_store.dart';
 import '../../reminders/domain/commute_alert.dart';
 import '../../reminders/domain/smart_reminders.dart';
@@ -36,7 +37,8 @@ void trackingStartCallback() {
 /// screen off, phone locked, or the app minimised (or even swiped away).
 ///
 /// Pipeline: Geolocator stream → cleaning → [TripDetectionEngine] → pending
-/// inbox on disk → message to UI (which imports, saves, syncs, shares).
+/// inbox on disk → message to UI (which imports, saves, syncs, shares). If
+/// the UI is not running, [BackgroundSharing] sends the anonymous summary.
 ///
 /// Battery strategy: while WAITING the GPS is asked for fixes only every ~30 m
 /// of displacement. Once movement is seen it switches to dense sampling, then
@@ -60,12 +62,19 @@ class TrackingTaskHandler extends TaskHandler {
   DateTime? _lastActiveAt;
   bool _checkingLate = false;
 
+  // Sharing trips that finish while the app is closed.
+  final _sharing = BackgroundSharing();
+  bool _shareDue = true;
+  bool _shareBusy = false;
+  DateTime _nextShare = DateTime.fromMillisecondsSinceEpoch(0);
+
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     _engine = TripDetectionEngine(
       onPhaseChanged: _onPhase,
       onTripCompleted: _onTrip,
     );
+    await _sharing.recover();
     await _commuteNotifier.init();
     _alerted = await _commuteStore.loadAlerted();
     _gpsEnabled = await _safeGpsEnabled();
@@ -79,6 +88,7 @@ class TrackingTaskHandler extends TaskHandler {
     // Fixes stop arriving when the user is stationary, so time out on a timer.
     _engine.tick(DateTime.now());
     unawaited(_checkLate());
+    unawaited(_shareWaiting());
     // Self-heal: the location stream may have died (signal loss, OEM kill).
     if (_subscription == null && _gpsEnabled && !_stopped) _listen(dense: _dense ?? false, force: true);
   }
@@ -99,6 +109,23 @@ class TrackingTaskHandler extends TaskHandler {
     await _gpsStatus?.cancel();
     _engine.flush();
     await Future.wait(List.of(_writes));
+  }
+
+  /// Shares finished trips the app has not collected. Offline or refused
+  /// uploads are tried again every few minutes until they go through.
+  Future<void> _shareWaiting() async {
+    if (!_shareDue || _shareBusy || _stopped) return;
+    final now = DateTime.now();
+    if (now.isBefore(_nextShare)) return;
+    _shareBusy = true;
+    try {
+      _shareDue = !await _sharing.run();
+      _nextShare = now.add(const Duration(minutes: 3));
+      // The app may have opened meanwhile and be waiting for these trips.
+      _send({TrackingMessage.type: TrackingMessage.trip});
+    } finally {
+      _shareBusy = false;
+    }
   }
 
   /// If it is a little past the user's usual departure time and the phone has
@@ -237,6 +264,8 @@ class TrackingTaskHandler extends TaskHandler {
   void _onTrip(Trip trip) {
     // Persist first; the UI isolate may not be alive to receive the message.
     final write = PendingTripInbox.put(TripDto.fromDomain(trip)).then((_) {
+      _shareDue = true;
+      _nextShare = DateTime.now().add(BackgroundSharing.grace);
       _send({TrackingMessage.type: TrackingMessage.trip, 'id': trip.id});
     }).catchError((Object e) {
       debugPrint('Could not persist detected trip: $e');

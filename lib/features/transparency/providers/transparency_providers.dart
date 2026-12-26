@@ -78,7 +78,7 @@ final privacyFactorsProvider = Provider<List<PrivacyFactor>>((ref) {
       sharing ? 10 : 20,
       20,
       sharing
-          ? 'On. Only coarse areas, mode, distance and hour are sent, with no ID.'
+          ? 'On. Only coarse areas, mode, distance, duration, date and hour are sent, with no ID.'
           : 'Off. Nothing is sent to the Government.',
     ),
     PrivacyFactor(

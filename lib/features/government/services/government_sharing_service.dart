@@ -10,6 +10,9 @@ import '../domain/anonymous_trip_summary.dart';
 /// Decides what leaves the device for each finished trip, uploads only the
 /// anonymous summary (when the user has consented), and records every
 /// decision in the transparency log.
+///
+/// Trips that finish while the app is closed are uploaded by
+/// `BackgroundSharing` instead and arrive here already marked as shared.
 class GovernmentSharingService {
   GovernmentSharingService({
     required this._transparency,
@@ -43,34 +46,46 @@ class GovernmentSharingService {
       ));
     }
 
+    // Sent by the background service; only the log entry is missing.
+    if (logKept && trip.sharedWithGovernment) {
+      logs = await _transparency.add(_sharedLog(trip));
+      return (trip: updated, logs: logs);
+    }
+
     final uploader = _uploader;
     if (consented && uploader != null && !trip.sharedWithGovernment) {
       try {
-        final summary = AnonymousTripSummary.fromTrip(trip);
-        await uploader.upload(summary);
+        await uploader.upload(AnonymousTripSummary.fromTrip(trip));
         updated = trip.copyWith(sharedWithGovernment: true);
-        logs = await _transparency.add(TransparencyLog(
-          id: _uuid.v4(),
-          time: DateTime.now(),
-          kind: TransparencyKind.sharedAnonymous,
-          title: 'Anonymous summary shared',
-          detail:
-              'Zones ${summary.originZone} → ${summary.destinationZone}, ${summary.mode.label}, '
-              '${summary.distanceKm.toStringAsFixed(1)} km, around ${DateFormat('h a').format(summary.hourStart)}. '
-              'Why: you allowed anonymous sharing, and this helps plan buses, roads and parking.',
-          tripId: trip.id,
-          fields: const [
-            'Origin zone',
-            'Destination zone',
-            'Mode',
-            'Distance',
-            'Time (hour)',
-          ],
-        ));
+        logs = await _transparency.add(_sharedLog(trip));
       } catch (_) {
         // Leave unshared; it is retried the next time sharing is processed.
       }
     }
     return (trip: updated, logs: logs);
+  }
+
+  /// Exactly what was sent, in words.
+  TransparencyLog _sharedLog(Trip trip) {
+    final s = AnonymousTripSummary.fromTrip(trip);
+    return TransparencyLog(
+      id: _uuid.v4(),
+      time: DateTime.now(),
+      kind: TransparencyKind.sharedAnonymous,
+      title: 'Anonymous summary shared',
+      detail: 'Area ${s.originZone} to area ${s.destinationZone}, ${s.mode.label}, '
+          '${s.distanceKm.toStringAsFixed(1)} km in about ${s.durationMinutes} min, '
+          '${DateFormat('d MMM').format(s.hourStart)} around ${DateFormat('h a').format(s.hourStart)}. '
+          'Why: you allowed anonymous sharing, and this helps plan buses, roads and parking.',
+      tripId: trip.id,
+      fields: const [
+        'Origin zone',
+        'Destination zone',
+        'Mode',
+        'Distance',
+        'Duration',
+        'Date and hour',
+      ],
+    );
   }
 }

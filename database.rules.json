@@ -10,9 +10,24 @@
         "trips": {
           "$tripId": {
             ".validate": "newData.hasChildren(['start', 'end', 'mode', 'distanceM', 'originZone', 'destinationZone'])",
-            "route": { ".validate": false }
+            "id": { ".validate": "newData.isString()" },
+            "start": { ".validate": "newData.isNumber()" },
+            "end": { ".validate": "newData.isNumber()" },
+            "updated": { ".validate": "newData.isNumber()" },
+            "mode": { ".validate": "newData.isString() && newData.val().matches(/^(walking|running|cycling|bike|car|bus|metro|train|auto|taxi|unknown)$/)" },
+            "confidence": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1" },
+            "distanceM": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "maxSpeedMps": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "movingSeconds": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "costInr": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "originZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
+            "destinationZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
+            "userCorrected": { ".validate": "newData.isBoolean()" },
+            "shared": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
           }
-        }
+        },
+        "$other": { ".validate": false }
       }
     },
 
@@ -21,14 +36,14 @@
         ".read": "auth != null && auth.token.admin === true",
         ".indexOn": ["hour"],
         "$id": {
-          ".write": "auth != null && !data.exists()",
-          ".validate": "newData.hasChildren(['originZone', 'destinationZone', 'mode', 'distanceKm', 'hour', 'durationMin'])",
+          ".write": "auth != null && !data.exists() && newData.exists()",
+          ".validate": "$id.length === 36 && newData.hasChildren(['originZone', 'destinationZone', 'mode', 'distanceKm', 'hour', 'durationMin'])",
           "originZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
           "destinationZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
           "mode": { ".validate": "newData.isString() && newData.val().matches(/^(walking|running|cycling|bike|car|bus|metro|train|auto|taxi|unknown)$/)" },
-          "distanceKm": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 5000" },
-          "hour": { ".validate": "newData.isNumber()" },
-          "durationMin": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "distanceKm": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 5000 && (newData.val() * 2) % 1 === 0" },
+          "hour": { ".validate": "newData.isNumber() && newData.val() % 1800000 === 0 && newData.val() > 1704067200000 && newData.val() <= now + 7200000" },
+          "durationMin": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10080 && newData.val() % 5 === 0" },
           "$other": { ".validate": false }
         }
       }
@@ -37,7 +52,21 @@
     "alerts": {
       ".read": "auth != null",
       ".indexOn": ["issuedAt"],
-      ".write": "auth != null && auth.token.admin === true"
+      ".write": "auth != null && auth.token.admin === true",
+      "$id": {
+        ".validate": "newData.hasChildren(['type', 'title', 'message', 'issuedAt', 'expiresAt'])",
+        "type": { ".validate": "newData.isString() && newData.val().matches(/^(roadClosure|weather|construction|festival|tourism)$/)" },
+        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+        "message": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300" },
+        "issuedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "expiresAt": { ".validate": "newData.isNumber() && newData.val() > now" },
+        "$other": { ".validate": false }
+      }
+    },
+
+    "offers": {
+      ".read": "auth != null",
+      ".write": false
     }
   }
 }

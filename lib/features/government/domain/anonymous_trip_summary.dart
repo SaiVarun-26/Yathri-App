@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/utils/india_time.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/trip.dart';
 import '../../trips/domain/zone.dart';
@@ -25,7 +26,7 @@ class AnonymousTripSummary {
   final TransportMode mode;
   final double distanceKm;
 
-  /// Start time truncated to the hour.
+  /// Start time truncated to the hour, as Indian wall-clock time.
   final DateTime hourStart;
   final int durationMinutes;
 
@@ -33,7 +34,7 @@ class AnonymousTripSummary {
   int get weekday => hourStart.weekday;
 
   factory AnonymousTripSummary.fromTrip(Trip t) {
-    final s = t.startTime;
+    final s = IndiaTime.fromEpoch(t.startTime.millisecondsSinceEpoch);
     return AnonymousTripSummary(
       originZone: t.originZone,
       destinationZone: t.destinationZone,

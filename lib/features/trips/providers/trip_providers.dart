@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/providers/auth_providers.dart';
+import '../../settings/data/settings_repository.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../../transparency/providers/transparency_providers.dart';
 import '../data/trip_local_source.dart';
@@ -71,6 +72,16 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
     }
   }
 
+  /// The stored choices. Waits for them: right after launch they may still be
+  /// loading, and "not loaded" must not be mistaken for "not allowed".
+  Future<AppSettings?> _settings() async {
+    try {
+      return await ref.read(settingsProvider.future);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _syncWhenOnline() async {
     if (_syncing) return;
     _syncing = true;
@@ -108,7 +119,7 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
   /// Shares trips whose upload previously failed (offline, signed-out), but
   /// only those that started after consent was given.
   Future<void> retryPendingShares() async {
-    final settings = ref.read(settingsProvider).value;
+    final settings = await _settings();
     if (settings == null || !settings.shareAnonymously) return;
     final since = settings.consentSinceMs ?? 0;
     final candidates = (state.value ?? const <Trip>[])
@@ -120,7 +131,7 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
 
   Future<void> _shareAndQueue(List<Trip> trips, {required bool logKept}) async {
     final repo = ref.read(tripRepositoryProvider);
-    final settings = ref.read(settingsProvider).value;
+    final settings = await _settings();
     final session = await _ensureAuth();
     final sharing = ref.read(governmentSharingServiceProvider);
 

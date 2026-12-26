@@ -63,7 +63,7 @@ class TrackingService {
     }
   }
 
-  /// Location ? background location ? notifications ? battery optimisation.
+  /// Location, background location, notifications, battery optimisation.
   /// Foreground-only location is accepted: a service started while the app is
   /// visible keeps receiving fixes with the screen off.
   Future<TrackingPermissionResult> requestPermissions() async {
@@ -107,6 +107,7 @@ class TrackingService {
         serviceTypes: [ForegroundServiceTypes.location],
         notificationTitle: 'Yathri',
         notificationText: 'Ready. Trips are detected automatically.',
+        notificationIcon: const NotificationIcon(metaDataName: 'in.yathri.yathri.NOTIFICATION_ICON'),
         callback: trackingStartCallback,
       );
       return result is ServiceRequestSuccess;
