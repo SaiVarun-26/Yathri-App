@@ -87,6 +87,25 @@ test('a new officer chooses their own password', async () => {
   assert.match(script('officers.mjs', 'list'), /new@example\.gov\.lk {2}N\. Perera {2}Sri Lanka Transport Authority {2}National, Sri Lanka/);
 });
 
+test('someone who signed up with an officer\'s address first gets no access', async () => {
+  const email = 'early@tn.example.gov.in';
+  const officer = { ...demoAccounts()[0], email };
+  await call('identitytoolkit.googleapis.com/v1/accounts:signUp', { email, password: 'the strangers own', returnSecureToken: true });
+  await assert.rejects(save(auth, officer), /already has an account without government access/);
+  assert.equal(claims((await signIn(email, 'the strangers own')).idToken).role, undefined);
+
+  assert.equal((await save(auth, officer, { replace: true })).created, true);
+  await assert.rejects(signIn(email, 'the strangers own'), /INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS/);
+
+  // Changing an officer's profile later keeps the account, and accounts from
+  // before permissions can be brought up to date.
+  assert.equal((await save(auth, officer)).created, false);
+  const { uid } = await auth.getUserByEmail(email);
+  await auth.setCustomUserClaims(uid, { role: 'government_admin', country: 'India', state: 'Tamil Nadu' });
+  assert.equal((await save(auth, officer)).created, false);
+  assert.deepEqual((await auth.getUser(uid)).customClaims, claimsFor(officer));
+});
+
 test('moving an officer to another region leaves the old one closed', async () => {
   const [tn] = demoAccounts();
   await save(auth, { ...tn, country: 'Sri Lanka', region: 'National' });

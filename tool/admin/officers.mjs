@@ -21,7 +21,7 @@ export const READING = ['dashboard.read', 'analytics.read', 'heatmap.read'];
 export const PERMISSIONS = [...READING, 'advisories.write'];
 
 const USAGE = `Usage:
-  node officers.mjs add <email> --name "S. Kumar" --government "Tamil Nadu Transport Authority" --country "India" --region "Tamil Nadu"
+  node officers.mjs add <email> --name "S. Kumar" --government "Tamil Nadu Transport Authority" --country "India" --region "Tamil Nadu" [--replace]
   node officers.mjs remove <email>
   node officers.mjs list
 
@@ -39,7 +39,8 @@ export function parse(args) {
     return { action, email };
   }
   const publish = rest.includes('--can-publish');
-  const pairs = rest.filter((a) => a !== '--can-publish');
+  const replace = rest.includes('--replace');
+  const pairs = rest.filter((a) => !['--can-publish', '--replace'].includes(a));
   const options = {};
   for (let i = 0; i < pairs.length; i += 2) {
     const [name, value] = [pairs[i], pairs[i + 1]?.trim()];
@@ -49,8 +50,10 @@ export function parse(args) {
   const { name, government, country, region } = options;
   if (!name || !government || !country || !region) throw new Error(USAGE);
   const permissions = options.permissions?.split(',').map((p) => p.trim()) ?? [...READING, ...(publish ? ['advisories.write'] : [])];
-  return { action, ...checked({ email, name, government, country, region, permissions }) };
+  return { action, replace, ...checked({ email, name, government, country, region, permissions }) };
 }
+
+const regionName = (region) => (region.toLowerCase() === NATIONAL.toLowerCase() ? NATIONAL : region);
 
 /** The officer again, once their region and permissions are known to exist. */
 export function checked(officer) {
@@ -62,7 +65,7 @@ export function checked(officer) {
   const odd = officer.permissions.filter((p) => !PERMISSIONS.includes(p));
   if (odd.length) throw new Error(`Unknown permission: ${odd.join(', ')}. Choose from ${PERMISSIONS.join(', ')}.`);
   if (!officer.permissions.includes('dashboard.read')) throw new Error('Without dashboard.read the officer could not open the portal.');
-  return officer;
+  return { ...officer, region: regionName(officer.region) };
 }
 
 /** The account's claims afterwards. Anything unrelated to the portal stays. */
@@ -73,7 +76,7 @@ export function claimsFor(officer, before = {}) {
         ...others,
         role: ROLE,
         country: officer.country,
-        region: officer.region.toLowerCase() === NATIONAL.toLowerCase() ? NATIONAL : officer.region,
+        region: regionName(officer.region),
         displayName: officer.government,
         permissions: officer.permissions,
       }
@@ -94,9 +97,25 @@ const find = (auth, email) =>
     throw error;
   });
 
-/** Creates the account if there is none, then writes its profile. */
-export async function save(auth, officer, { password } = {}) {
+/**
+ * Creates the account if there is none, then writes its profile.
+ *
+ * Anyone can sign up with an officer's address before the officer is added,
+ * and would keep their way in. So an account this tool did not set up is never
+ * given access: with [replace] it is deleted and a new one takes its place.
+ */
+export async function save(auth, officer, { password, replace = false } = {}) {
   let user = await find(auth, officer.email);
+  const { role, admin } = user?.customClaims ?? {};
+  // Earlier versions of this tool set the other two.
+  if (user && ![ROLE, 'government_admin'].includes(role) && admin !== true) {
+    if (!replace) {
+      throw new Error(`${officer.email} already has an account without government access. Someone may have signed up with this address, and could still use it.
+Add --replace to delete that account and make a new one.`);
+    }
+    await auth.deleteUser(user.uid);
+    user = null;
+  }
   const created = !user;
   const details = { displayName: officer.name, ...(password && { password }) };
   user = created ? await auth.createUser({ email: officer.email, ...details }) : await auth.updateUser(user.uid, details);
@@ -129,14 +148,14 @@ async function list(auth) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
-    const { action, ...officer } = parse(process.argv.slice(2));
+    const { action, replace, ...officer } = parse(process.argv.slice(2));
     const auth = await connect();
     if (action === 'list') await list(auth);
     else if (action === 'remove') {
       await strip(auth, officer.email);
       console.log(`Removed portal access from ${officer.email}. Open sessions end within an hour.`);
     } else {
-      const { created } = await save(auth, officer);
+      const { created } = await save(auth, officer, { replace });
       const place = officer.region === NATIONAL ? officer.country : officer.region;
       console.log(`${officer.email} can open the ${place} dashboard, and only that one.`);
       if (created) {

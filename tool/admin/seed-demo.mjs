@@ -32,7 +32,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       }
       const chosen = process.env.DEMO_PASSWORD;
       const password = chosen || randomBytes(12).toString('base64url');
-      const { created } = await save(auth, account, { password });
+      const { created } = await save(auth, account, { password, replace: true });
       console.log(`${account.email}: ${created ? 'created' : 'updated'}, ${account.region}, ${account.country}, ${chosen ? 'password from DEMO_PASSWORD' : `password ${password}`}`);
     }
   } catch (error) {

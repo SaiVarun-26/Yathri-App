@@ -406,6 +406,8 @@ In Windows PowerShell, set the variable with `$env:GOOGLE_APPLICATION_CREDENTIAL
 
 For a new account the tool prints a link where the officer chooses a password, so nobody else ever knows it. Run it again to change an officer's region or permissions. `remove <email>` takes the access away and `list` shows every government account.
 
+If the address already has an account that is not a government one, the tool stops: whoever signed up with it could still get in. Add `--replace` to delete that account and make a new one. This is also how to bring back an officer you removed.
+
 Officers can read the dashboard, the analysis pages and the map. Add `--can-publish` for one who may also publish public notices.
 
 Accounts from earlier versions, with an `admin` claim or the role `government_admin`, open nothing until they are added this way.

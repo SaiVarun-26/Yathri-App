@@ -11,9 +11,10 @@ const add = (...rest) => parse(['add', 'a@b.in', '--name', 'A. B', '--government
 
 test('an account gets one region, and only one that exists', () => {
   assert.deepEqual(add('--country', 'India', '--region', 'Tamil Nadu'), {
-    action: 'add', email: 'a@b.in', name: 'A. B', government: 'Transport', country: 'India', region: 'Tamil Nadu', permissions: READING,
+    action: 'add', replace: false, email: 'a@b.in', name: 'A. B', government: 'Transport', country: 'India', region: 'Tamil Nadu', permissions: READING,
   });
-  assert.equal(add('--country', 'Sri Lanka', '--region', 'national').region, 'national');
+  assert.equal(add('--country', 'Sri Lanka', '--region', 'national', '--replace').region, 'National');
+  assert.equal(add('--country', 'Sri Lanka', '--region', 'National', '--replace').replace, true);
   assert.deepEqual(parse(['remove', 'a@b.lk']), { action: 'remove', email: 'a@b.lk' });
   assert.deepEqual(parse(['list']), { action: 'list' });
   assert.throws(() => add('--country', 'India', '--region', 'National'), /No region "india"/);
