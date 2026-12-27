@@ -364,6 +364,16 @@ flutter build web -t lib/admin_main.dart
 firebase deploy --only hosting
 ```
 
+Or on Vercel, which builds it by itself:
+
+```bash
+npx vercel --prod
+```
+
+The first run asks you to sign in and to name the project. Keep the settings it finds. `vercel.json` and `tool/vercel/build.sh` tell Vercel how to build, with the Flutter version set in the script, and `.vercelignore` limits what is uploaded to the portal's own code. If the project is connected to GitHub instead, set the branch to release from under **Settings > Environments > Production**. Previews of other branches are marked **Staging** in the header.
+
+Only officers can get past the sign-in page, but anyone can open it, so deploy the [database rules](#-firebase-setup) first.
+
 ## Map tiles
 
 Maps use OpenStreetMap's public tile server, which is meant for light use. For a public launch, choose a tile provider and add this to the run and build commands:

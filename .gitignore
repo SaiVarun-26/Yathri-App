@@ -41,6 +41,9 @@ migrate_working_dir/
 # Firebase CLI
 .firebase/
 
+# Vercel CLI
+.vercel/
+
 # Symbolication related
 app.*.symbols
 

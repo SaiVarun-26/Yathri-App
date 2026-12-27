@@ -1,0 +1,13 @@
+# Only what the portal is built from is uploaded. Everything else stays here,
+# including keys, the Android app and the admin tools.
+/*
+!/lib
+!/web
+!/assets
+!/tool
+/tool/*
+!/tool/vercel
+!/pubspec.yaml
+!/pubspec.lock
+!/analysis_options.yaml
+!/vercel.json
