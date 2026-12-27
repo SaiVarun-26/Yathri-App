@@ -54,6 +54,7 @@ class FuelCostCard extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               cell('Today', fuel.today),
               cell('This week', fuel.week),
@@ -62,6 +63,7 @@ class FuelCostCard extends ConsumerWidget {
           ),
           const SizedBox(height: 18),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               cell('This year', fuel.year),
               cell('Since you started', fuel.allTime),
@@ -127,6 +129,9 @@ class _HowItWorks extends ConsumerWidget {
     return Theme(
       data: theme.copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
+        // Stays open or closed as you switch tabs. Without a key of its own it
+        // would share the page's saved scroll position.
+        key: const PageStorageKey('fuel-explained'),
         tilePadding: EdgeInsets.zero,
         childrenPadding: EdgeInsets.zero,
         title: Text(

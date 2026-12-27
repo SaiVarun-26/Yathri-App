@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../government/services/background_sharing.dart';
 import '../../reminders/data/commute_snapshot_store.dart';
 import '../../reminders/domain/commute_alert.dart';
 import '../../reminders/domain/smart_reminders.dart';
@@ -24,6 +25,9 @@ abstract final class TrackingMessage {
 
   /// UI → service: please re-send the current state.
   static const snapshot = 'snapshot';
+
+  /// UI → service: the user has erased their data, so forget the current trip.
+  static const discard = 'discard';
 }
 
 /// Entry point for the foreground service. Must be top-level.
@@ -36,7 +40,8 @@ void trackingStartCallback() {
 /// screen off, phone locked, or the app minimised (or even swiped away).
 ///
 /// Pipeline: Geolocator stream → cleaning → [TripDetectionEngine] → pending
-/// inbox on disk → message to UI (which imports, saves, syncs, shares).
+/// inbox on disk → message to UI (which imports, saves, syncs, shares). If
+/// the UI is not running, [BackgroundSharing] sends the anonymous summary.
 ///
 /// Battery strategy: while WAITING the GPS is asked for fixes only every ~30 m
 /// of displacement. Once movement is seen it switches to dense sampling, then
@@ -51,6 +56,16 @@ class TrackingTaskHandler extends TaskHandler {
   TrackPoint? _lastPoint;
   final List<Future<void>> _writes = [];
 
+  /// How far this phone's clock is ahead of GPS time. Fixes carry GPS time, so
+  /// on a phone whose clock is minutes out every trip would otherwise look
+  /// finished, or never finish.
+  Duration _clockAhead = Duration.zero;
+
+  // The trip being recorded, kept on disk in case Android stops the service.
+  final List<TrackPoint> _unsaved = [];
+  Future<void> _log = Future.value();
+  bool _restoring = false;
+
   // Late-for-your-usual-trip alert.
   final _commuteStore = CommuteSnapshotStore();
   final _commuteNotifier = CommuteNotifier();
@@ -60,25 +75,73 @@ class TrackingTaskHandler extends TaskHandler {
   DateTime? _lastActiveAt;
   bool _checkingLate = false;
 
+  // Sharing trips that finish while the app is closed.
+  final _sharing = BackgroundSharing();
+  bool _shareDue = true;
+  bool _shareBusy = false;
+  DateTime _nextShare = DateTime.fromMillisecondsSinceEpoch(0);
+
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     _engine = TripDetectionEngine(
       onPhaseChanged: _onPhase,
       onTripCompleted: _onTrip,
     );
+    await _resumeTrip(); // before any new fix can arrive
+    await _sharing.recover();
     await _commuteNotifier.init();
     _alerted = await _commuteStore.loadAlerted();
     _gpsEnabled = await _safeGpsEnabled();
     _gpsStatus = Geolocator.getServiceStatusStream().listen(_onGpsStatus, onError: (_) {});
     _send({TrackingMessage.type: TrackingMessage.gps, 'enabled': _gpsEnabled});
-    if (_gpsEnabled) _listen(dense: false);
+    if (_gpsEnabled) _listen(dense: _engine.phase != TrackingPhase.waiting);
+  }
+
+  /// Carries on with a trip that was cut off when the service was stopped.
+  Future<void> _resumeTrip() async {
+    _restoring = true;
+    try {
+      final fixes = await ActiveTripLog.read();
+      if (fixes.isEmpty) return;
+      _engine.restore(fixes, DateTime.now());
+      _lastPoint = fixes.last;
+    } catch (e) {
+      debugPrint('Could not resume the last trip: $e');
+    } finally {
+      _restoring = false;
+      if (_engine.phase == TrackingPhase.waiting) {
+        _clearLog();
+      } else {
+        _announce(_engine.phase);
+      }
+    }
+  }
+
+  /// Adds the newest fixes to the copy on disk.
+  void _saveProgress() {
+    if (_unsaved.isEmpty) return;
+    final fixes = List.of(_unsaved);
+    _unsaved.clear();
+    _log = _log.then((_) => ActiveTripLog.add(fixes)).catchError((Object e) {
+      debugPrint('Could not save trip progress: $e');
+    });
+  }
+
+  /// The trip is over. Its copy goes only once the finished trip is stored.
+  void _clearLog() {
+    _unsaved.clear();
+    _log = _log.then((_) => Future.wait(List.of(_writes))).then((_) => ActiveTripLog.clear()).catchError((Object e) {
+      debugPrint('Could not clear trip progress: $e');
+    });
   }
 
   @override
   void onRepeatEvent(DateTime timestamp) {
     // Fixes stop arriving when the user is stationary, so time out on a timer.
-    _engine.tick(DateTime.now());
+    _engine.tick(DateTime.now().subtract(_clockAhead));
+    _saveProgress();
     unawaited(_checkLate());
+    unawaited(_shareWaiting());
     // Self-heal: the location stream may have died (signal loss, OEM kill).
     if (_subscription == null && _gpsEnabled && !_stopped) _listen(dense: _dense ?? false, force: true);
   }
@@ -88,6 +151,8 @@ class TrackingTaskHandler extends TaskHandler {
     if (data == TrackingMessage.snapshot) {
       _send({TrackingMessage.type: TrackingMessage.gps, 'enabled': _gpsEnabled});
       _send({TrackingMessage.type: TrackingMessage.phase, 'phase': _engine.phase.name});
+    } else if (data == TrackingMessage.discard) {
+      _engine.discard();
     }
   }
 
@@ -99,6 +164,24 @@ class TrackingTaskHandler extends TaskHandler {
     await _gpsStatus?.cancel();
     _engine.flush();
     await Future.wait(List.of(_writes));
+    await _log;
+  }
+
+  /// Shares finished trips the app has not collected. Offline or refused
+  /// uploads are tried again every few minutes until they go through.
+  Future<void> _shareWaiting() async {
+    if (!_shareDue || _shareBusy || _stopped) return;
+    final now = DateTime.now();
+    if (now.isBefore(_nextShare)) return;
+    _shareBusy = true;
+    try {
+      _shareDue = !await _sharing.run();
+      _nextShare = now.add(const Duration(minutes: 3));
+      // The app may have opened meanwhile and be waiting for these trips.
+      _send({TrackingMessage.type: TrackingMessage.trip});
+    } finally {
+      _shareBusy = false;
+    }
   }
 
   /// If it is a little past the user's usual departure time and the phone has
@@ -154,7 +237,7 @@ class TrackingTaskHandler extends TaskHandler {
       _subscription = null;
     }
     FlutterForegroundTask.updateService(
-      notificationTitle: 'Yathri',
+      notificationTitle: 'FlowAtlas',
       notificationText: enabled ? 'Ready. Trips are detected automatically.' : 'Location is off. Turn it on to detect trips.',
     );
   }
@@ -203,12 +286,14 @@ class TrackingTaskHandler extends TaskHandler {
       return;
     }
     _lastPoint = point;
+    _clockAhead = DateTime.now().difference(point.time);
 
     // Accuracy filtering and unrealistic-jump rejection happen in the engine.
     _engine.ingest(point);
 
     if (_engine.phase != TrackingPhase.waiting) {
       _lastActiveAt = DateTime.now();
+      if (_unsaved.isEmpty || !identical(_unsaved.last, point)) _unsaved.add(point);
       _send({
         TrackingMessage.type: TrackingMessage.point,
         'lat': point.lat,
@@ -222,10 +307,23 @@ class TrackingTaskHandler extends TaskHandler {
   }
 
   void _onPhase(TrackingPhase phase) {
+    if (_restoring) return;
+    switch (phase) {
+      case TrackingPhase.waiting:
+        _clearLog();
+      case TrackingPhase.detecting:
+        _unsaved.addAll(_engine.currentRoute);
+      case TrackingPhase.travelling:
+        break;
+    }
     _listen(dense: phase != TrackingPhase.waiting);
+    _announce(phase);
+  }
+
+  void _announce(TrackingPhase phase) {
     _send({TrackingMessage.type: TrackingMessage.phase, 'phase': phase.name});
     FlutterForegroundTask.updateService(
-      notificationTitle: 'Yathri',
+      notificationTitle: 'FlowAtlas',
       notificationText: switch (phase) {
         TrackingPhase.waiting => 'Ready. Trips are detected automatically.',
         TrackingPhase.detecting => 'Movement detected…',
@@ -237,6 +335,8 @@ class TrackingTaskHandler extends TaskHandler {
   void _onTrip(Trip trip) {
     // Persist first; the UI isolate may not be alive to receive the message.
     final write = PendingTripInbox.put(TripDto.fromDomain(trip)).then((_) {
+      _shareDue = true;
+      _nextShare = DateTime.now().add(BackgroundSharing.grace);
       _send({TrackingMessage.type: TrackingMessage.trip, 'id': trip.id});
     }).catchError((Object e) {
       debugPrint('Could not persist detected trip: $e');

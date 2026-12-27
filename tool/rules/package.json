@@ -1,0 +1,6 @@
+{
+  "name": "flowatlas-rules-test",
+  "private": true,
+  "scripts": { "test": "node test.js" },
+  "devDependencies": { "targaryen": "^3.1.0" }
+}

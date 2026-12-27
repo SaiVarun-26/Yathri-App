@@ -40,18 +40,21 @@ class TripRepositoryImpl implements TripRepository {
 
   @override
   Future<List<Trip>> importPending() => _exclusive(() async {
-        final pending = await PendingTripInbox.peek();
+        final pending = await PendingTripInbox.take();
         if (pending.isEmpty) return <Trip>[];
         final existing = {for (final d in await _local.readAll()) d.id: d};
         final added = <TripDto>[];
         for (final p in pending) {
-          if (!existing.containsKey(p.id)) {
+          final known = existing[p.id];
+          if (known == null) {
             existing[p.id] = p;
             added.add(p);
+          } else if (p.shared && !known.shared && !known.userCorrected) {
+            existing[p.id] = p; // shared from the background meanwhile
           }
         }
         await _local.writeAll(existing.values.toList());
-        await PendingTripInbox.remove(pending.map((p) => p.id));
+        await PendingTripInbox.done(pending.map((p) => p.id));
         return _sorted(added);
       });
 
@@ -82,9 +85,9 @@ class TripRepositoryImpl implements TripRepository {
 
   @override
   Future<void> deleteAll() => _exclusive(() async {
-        await _local.writeAll(const []);
-        final pending = await PendingTripInbox.peek();
-        await PendingTripInbox.remove(pending.map((p) => p.id));
+        await _local.erase();
+        await PendingTripInbox.clear();
+        await ActiveTripLog.clear();
         final uid = _cloudUid();
         if (uid != null) {
           // Queued by offline persistence if there is no connection right now.

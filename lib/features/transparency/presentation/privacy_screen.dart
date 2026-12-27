@@ -5,14 +5,17 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/soft_card.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../fuel/providers/fuel_providers.dart';
+import '../../government/regions/regions.dart';
 import '../../places/providers/places_providers.dart';
 import '../../rewards/providers/goals_providers.dart';
 import '../../settings/data/settings_repository.dart';
 import '../../settings/providers/settings_providers.dart';
+import '../../trips/presentation/widgets/status_card.dart';
 import '../../trips/providers/tracking_providers.dart';
 import '../../trips/providers/trip_providers.dart';
 import '../domain/transparency_log.dart';
@@ -32,6 +35,7 @@ class PrivacyScreen extends ConsumerWidget {
 
     return SafeArea(
       child: ListView(
+        key: const PageStorageKey('privacy'),
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
@@ -49,10 +53,18 @@ class PrivacyScreen extends ConsumerWidget {
                 value: tracking.serviceRunning,
                 title: const Text('Automatic trip detection'),
                 subtitle: const Text('Runs in the background, even when the screen is off.'),
-                onChanged: (v) {
+                onChanged: (v) async {
                   HapticFeedback.selectionClick();
                   final n = ref.read(trackingProvider.notifier);
-                  v ? n.enable() : n.disable();
+                  if (!v) return n.disable();
+                  final messenger = ScaffoldMessenger.of(context);
+                  final service = ref.read(trackingServiceProvider);
+                  final fix = TrackingProblem.of(await n.enable(), service);
+                  if (fix == null) return;
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(fix.message),
+                    action: fix.open == null ? null : SnackBarAction(label: fix.button, onPressed: () => fix.open!()),
+                  ));
                 },
               ),
               const Divider(height: 1),
@@ -162,19 +174,37 @@ class _StoredCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final s = ref.watch(storedDataSummaryProvider);
+    final backedUp = ref.watch(authSessionProvider).value?.cloud ?? false;
     return SoftCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: StatTile(value: '${s.trips}', label: 'Trips')),
-          Expanded(child: StatTile(value: '${s.routePoints}', label: 'Route points')),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: StatTile(value: Fmt.count(s.trips), label: 'Trips')),
+          Expanded(child: StatTile(value: Fmt.count(s.routePoints), label: 'Route points')),
           Expanded(
-              child: StatTile(
-                  value: s.since == null ? '–' : DateFormat('d MMM y').format(s.since!), label: 'Since')),
+            child: StatTile(value: s.since == null ? '–' : DateFormat('MMM y').format(s.since!), label: 'Since'),
+          ),
         ]),
         const SizedBox(height: 14),
         Text(
-          'Each trip keeps its exact route, start and end, mode, distance and cost on this phone only. '
-          'Your own names for places and your vehicle details are stored here too.',
+          'Exact routes, your own names for places and your vehicle details are kept on this phone only. '
+          'They are left out of Google\'s phone backup too.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          backedUp
+              ? 'Your private FlowAtlas account keeps a copy of each trip without its route: start and end area, start '
+                  'and end time, mode and how sure the app was of it, distance, time spent moving, top speed, cost, and '
+                  'whether you corrected or shared the trip. It is stored under a random account number. Other people '
+                  'and the Government dashboard cannot open it; only the administrators of FlowAtlas\'s own database '
+                  'could. It cannot be moved to a new phone, or recovered after the app is removed.'
+              : 'Cloud backup is off, so everything else about your trips is on this phone only as well.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'To draw maps and name areas, the app asks OpenStreetMap and your phone\'s map service about that '
+          'neighbourhood. Your trips and identity are not sent.',
           style: theme.textTheme.bodySmall,
         ),
       ]),
@@ -204,7 +234,7 @@ class _Ledger extends StatelessWidget {
         for (final t in const [
           'Your name, phone number or email',
           'Exact GPS locations',
-          'Your routes and travel history',
+          'Your routes',
           'Any ID that could link trips to you',
         ])
           row(Icons.block_rounded, AppColors.danger, t),
@@ -215,30 +245,46 @@ class _Ledger extends StatelessWidget {
           'Start and end area (about 1 km wide)',
           'Mode of transport',
           'Distance, rounded to 0.5 km',
-          'Hour of travel and duration (rounded to 5 min)',
+          'Duration, rounded to 5 minutes',
+          'Date and hour of travel, never the exact time',
         ])
           row(Icons.check_circle_rounded, AppColors.forest, t),
         const SizedBox(height: 10),
-        Text('Why: the Government uses many anonymous summaries together to plan buses, roads and parking.',
-            style: theme.textTheme.bodySmall),
+        Text(
+          'Why: many anonymous summaries together help plan buses, roads and parking. Each one goes only to the '
+          'government of the region the trip started in, or ended in if it started elsewhere: ${Regions.names}. '
+          'Trips outside these are not sent. No time of arrival is stored, but a dashboard that is open when a '
+          'summary arrives shows when it did, for the latest one only.',
+          style: theme.textTheme.bodySmall,
+        ),
       ]),
     );
   }
 }
 
-class _UploadHistory extends StatelessWidget {
+/// Every summary the Government has been sent, newest first.
+class _UploadHistory extends StatefulWidget {
   const _UploadHistory({required this.uploads, required this.sharing});
   final List<TransparencyLog> uploads;
   final bool sharing;
 
   @override
+  State<_UploadHistory> createState() => _UploadHistoryState();
+}
+
+class _UploadHistoryState extends State<_UploadHistory> {
+  static const _step = 10;
+  int _shown = _step;
+
+  @override
   Widget build(BuildContext context) {
+    final uploads = widget.uploads;
     final theme = Theme.of(context);
     if (uploads.isEmpty) {
       return SoftCard(
         child: Text(
-          sharing
-              ? 'Sharing is on. Your next finished trip will be shared and listed here.'
+          widget.sharing
+              ? 'Sharing is on. Your next finished trip in ${Regions.names} will be shared and listed here.'
               : 'Nothing has been shared. Sharing is off.',
           style: theme.textTheme.bodyMedium,
         ),
@@ -247,12 +293,17 @@ class _UploadHistory extends StatelessWidget {
     final fmt = DateFormat('d MMM, h:mm a');
     return SoftCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: StatTile(value: '${uploads.length}', label: 'Summaries shared')),
-          Expanded(child: StatTile(value: fmt.format(uploads.first.time), label: 'Last upload')),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: StatTile(value: Fmt.count(uploads.length), label: 'Summaries shared')),
+          Expanded(
+            child: StatTile(
+              value: DateFormat('d MMM').format(uploads.first.time),
+              label: 'Last upload, ${DateFormat('h:mm a').format(uploads.first.time)}',
+            ),
+          ),
         ]),
         const Divider(height: 28),
-        for (final u in uploads.take(10))
+        for (final u in uploads.take(_shown))
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -265,6 +316,11 @@ class _UploadHistory extends StatelessWidget {
                 ]),
               ),
             ]),
+          ),
+        if (uploads.length > _shown)
+          TextButton(
+            onPressed: () => setState(() => _shown += _step * 3),
+            child: Text('Show older (${Fmt.count(uploads.length - _shown)} more)'),
           ),
       ]),
     );
@@ -287,7 +343,7 @@ class _DataActionsState extends ConsumerState<_DataActions> {
     setState(() => _busy = true);
     try {
       final file = await service.exportAll();
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'My Yathri data'));
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'My FlowAtlas data'));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Could not export your data. Please try again.')));
     } finally {
@@ -322,6 +378,7 @@ class _DataActionsState extends ConsumerState<_DataActions> {
     final messenger = ScaffoldMessenger.of(context);
     final service = ref.read(privacyDataServiceProvider);
     final settings = ref.read(settingsProvider.notifier);
+    ref.read(tripsProvider.notifier).forget([for (final t in ref.read(tripListProvider)) t.id]);
     setState(() => _busy = true);
     try {
       await service.deleteAll();

@@ -38,12 +38,6 @@ class PeriodStats {
     return kmByMode.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
   }
 
-  double get greenShare {
-    if (distanceKm <= 0) return 0;
-    final green = kmByMode.entries.where((e) => e.key.isGreen).fold<double>(0, (a, e) => a + e.value);
-    return green / distanceKm;
-  }
-
   factory PeriodStats.of(Iterable<Trip> trips) {
     var count = 0;
     var km = 0.0;

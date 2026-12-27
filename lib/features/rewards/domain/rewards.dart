@@ -50,6 +50,7 @@ class Challenge {
   double get fraction => (progress / target).clamp(0.0, 1.0);
 }
 
+/// A benefit from a real partner, published at `offers/` in the database.
 @immutable
 class PartnerOffer {
   const PartnerOffer(this.title, this.partner, this.requiredLevel);
@@ -70,7 +71,6 @@ class RewardsState {
     required this.xpForNextLevel,
     required this.badges,
     required this.challenges,
-    required this.offers,
     required this.streakDays,
     required this.longestStreakDays,
   });
@@ -88,7 +88,6 @@ class RewardsState {
 
   /// This month's challenges.
   final List<Challenge> challenges;
-  final List<PartnerOffer> offers;
   final int streakDays;
   final int longestStreakDays;
 
@@ -104,14 +103,6 @@ abstract final class RewardsEngine {
     (1500, 'Traveller'),
     (3500, 'Road Master'),
     (7000, 'Eco Hero'),
-  ];
-
-  static const _catalogue = <PartnerOffer>[
-    PartnerOffer('10% off a metro smart card top-up', 'City Metro', 1),
-    PartnerOffer('Free filter coffee with any snack', 'Local cafes', 2),
-    PartnerOffer('15% off cycle rentals', 'Pedal Kerala', 3),
-    PartnerOffer('20% off a heritage walk', 'Tourism Board', 4),
-    PartnerOffer('Free night upgrade at partner homestays', 'Homestay Network', 5),
   ];
 
   static const _achievementBonusXp = 100;
@@ -136,6 +127,7 @@ abstract final class RewardsEngine {
   static Set<DateTime> _greenDays(List<Trip> trips) {
     final status = <DateTime, bool>{};
     for (final t in trips) {
+      if (t.mode == TransportMode.unknown) continue;
       final day = DateRanges.startOfDay(t.startTime);
       status[day] = (status[day] ?? true) && !_privateMotor(t.mode);
     }
@@ -294,7 +286,6 @@ abstract final class RewardsEngine {
       xpForNextLevel: hasNext ? _levels[level + 1].$1 - floor : null,
       badges: badges,
       challenges: challengesFor(byMonth[thisMonth] ?? const []),
-      offers: _catalogue,
       streakDays: streak,
       longestStreakDays: longestStreak,
     );

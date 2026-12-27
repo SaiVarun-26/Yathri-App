@@ -69,12 +69,16 @@ class Trip {
 
   double get co2Grams => mode.gramsCo2PerKm * distanceKm;
 
-  /// CO2 avoided compared with making the same trip by car.
+  /// CO2 avoided compared with making the same trip by car. Nothing is claimed
+  /// while the mode is unknown.
   double get co2SavedGrams {
+    if (mode == TransportMode.unknown) return 0;
     final saved = TransportMode.car.gramsCo2PerKm * distanceKm - co2Grams;
     return saved < 0 ? 0 : saved;
   }
 
+  /// A changed copy always counts as newer than the original, even on a phone
+  /// whose clock runs behind; otherwise a sync would undo the change.
   Trip copyWith({
     TransportMode? mode,
     double? modeConfidence,
@@ -98,6 +102,8 @@ class Trip {
         costInr: costInr ?? this.costInr,
         userCorrectedMode: userCorrectedMode ?? this.userCorrectedMode,
         sharedWithGovernment: sharedWithGovernment ?? this.sharedWithGovernment,
-        updatedAt: updatedAt ?? DateTime.now(),
+        updatedAt: updatedAt ?? _later(DateTime.now(), this.updatedAt.add(const Duration(milliseconds: 1))),
       );
+
+  static DateTime _later(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
 }

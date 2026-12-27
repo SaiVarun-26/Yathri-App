@@ -23,7 +23,7 @@ class TrackingService {
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'yathri_trip_detection',
         channelName: 'Trip detection',
-        channelDescription: 'Keeps Yathri running so trips are detected automatically.',
+        channelDescription: 'Keeps FlowAtlas running so trips are detected automatically.',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),
@@ -63,7 +63,7 @@ class TrackingService {
     }
   }
 
-  /// Location ? background location ? notifications ? battery optimisation.
+  /// Location, background location, notifications, battery optimisation.
   /// Foreground-only location is accepted: a service started while the app is
   /// visible keeps receiving fixes with the screen off.
   Future<TrackingPermissionResult> requestPermissions() async {
@@ -105,8 +105,9 @@ class TrackingService {
       if (await FlutterForegroundTask.isRunningService) return true;
       final result = await FlutterForegroundTask.startService(
         serviceTypes: [ForegroundServiceTypes.location],
-        notificationTitle: 'Yathri',
+        notificationTitle: 'FlowAtlas',
         notificationText: 'Ready. Trips are detected automatically.',
+        notificationIcon: const NotificationIcon(metaDataName: 'in.yathri.yathri.NOTIFICATION_ICON'),
         callback: trackingStartCallback,
       );
       return result is ServiceRequestSuccess;
@@ -128,7 +129,21 @@ class TrackingService {
 
   /// Asks a running service to re-send its current phase (after an app restart).
   void requestSnapshot() => FlutterForegroundTask.sendDataToTask(TrackingMessage.snapshot);
-  Future<void> openLocationSettings() => Geolocator.openAppSettings();
+
+  /// The user has erased their data: drop the trip being recorded as well.
+  Future<void> discardTrip() async {
+    try {
+      if (await isRunning) FlutterForegroundTask.sendDataToTask(TrackingMessage.discard);
+    } catch (e) {
+      debugPrint('Could not reach the tracking service: $e');
+    }
+  }
+
+  /// FlowAtlas's own page in the phone's settings, for a blocked permission.
+  Future<void> openAppSettings() => Geolocator.openAppSettings();
+
+  /// The phone's location switch.
+  Future<void> openLocationSettings() => Geolocator.openLocationSettings();
 
   void dispose() {
     FlutterForegroundTask.removeTaskDataCallback(_onData);

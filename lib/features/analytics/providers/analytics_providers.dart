@@ -8,6 +8,9 @@ import '../../alerts/domain/local_alert.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../fuel/domain/fuel_profile.dart';
 import '../../fuel/providers/fuel_providers.dart';
+import '../../government/data/region_loader.dart';
+import '../../government/domain/region_config.dart';
+import '../../government/regions/regions.dart';
 import '../../milestones/domain/milestone_card.dart';
 import '../../places/providers/places_providers.dart';
 import '../../reminders/domain/smart_reminders.dart';
@@ -15,6 +18,7 @@ import '../../rewards/domain/goals.dart';
 import '../../rewards/domain/rewards.dart';
 import '../../rewards/providers/goals_providers.dart';
 import '../../trips/domain/trip.dart';
+import '../../trips/domain/zone.dart';
 import '../../trips/providers/trip_providers.dart';
 import '../domain/home_summary.dart';
 import '../domain/insights_engine.dart';
@@ -131,26 +135,47 @@ final weeklyMilestoneProvider = Provider<MilestoneCard?>(
   (ref) => MilestoneGenerator.weekly(
     ref.watch(tripListProvider),
     ref.watch(nowProvider),
+    ref.watch(fuelProfileValueProvider),
   ),
 );
 
-final alertsRepositoryProvider = Provider<AlertsRepository>((ref) {
+final alertsRepositoryProvider = Provider.family<AlertsRepository, RegionConfig>((ref, region) {
   if (ref.watch(firebaseAvailableProvider)) {
-    return FirebaseAlertsRepository(FirebaseDatabase.instance);
+    return FirebaseAlertsRepository(FirebaseDatabase.instance, region);
   }
   return EmptyAlertsRepository();
 });
 
-final alertsProvider = StreamProvider<List<LocalAlert>>((ref) {
+final alertsProvider = StreamProvider.family<List<LocalAlert>, RegionConfig>((ref, region) {
   // Database rules require a signed-in user; subscribing earlier would fail
   // permanently. Re-evaluates when the anonymous session resolves.
   final session = ref.watch(authSessionProvider).value;
   if (session == null || !session.cloud) {
     return Stream.value(const <LocalAlert>[]);
   }
-  final now = DateTime.now();
-  return ref
-      .watch(alertsRepositoryProvider)
-      .watch()
-      .map((list) => list.where((a) => a.isActive(now)).toList());
+  return ref.watch(alertsRepositoryProvider(region)).watch();
+});
+
+final _regionOfProvider =
+    FutureProvider.family<RegionConfig?, Zone>((ref, zone) => RegionLoader.ofZone(zone));
+
+/// Alerts still in force where the last trip ended, or everywhere before the
+/// first trip. Follows the clock, so an alert disappears when it expires even
+/// if the app stays open.
+///
+/// Every region's alerts are read and the choice is made here, so the server
+/// is never told where the phone is.
+final activeAlertsProvider = Provider<List<LocalAlert>>((ref) {
+  final now = ref.watch(nowProvider);
+  final last = ref.watch(tripListProvider.select((trips) => trips.isEmpty ? null : trips.first.destinationZone));
+  final here = last == null ? null : ref.watch(_regionOfProvider(last)).value;
+  final all = {
+    for (final r in Regions.all) r: ref.watch(alertsProvider(r)).value ?? const <LocalAlert>[],
+  };
+  return [
+    for (final MapEntry(key: region, value: alerts) in all.entries)
+      if (last == null || region == here)
+        for (final a in alerts)
+          if (a.isActive(now)) a,
+  ]..sort((a, b) => b.issuedAt.compareTo(a.issuedAt));
 });

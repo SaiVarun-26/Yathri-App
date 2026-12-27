@@ -1,210 +1,297 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:intl/intl.dart';
 
-import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/soft_card.dart';
 import '../../trips/domain/transport_mode.dart';
-import '../../trips/presentation/mode_visuals.dart';
+import '../domain/data_source.dart';
 import '../domain/mobility_analytics.dart';
+import '../domain/officer.dart';
+import '../domain/region.dart';
 import '../providers/admin_providers.dart';
+import 'advisories_page.dart';
+import 'analytics_page.dart';
+import 'home_page.dart';
+import 'portal_theme.dart';
+import 'traffic_map_page.dart';
+import 'widgets/data_source_controls.dart';
+import 'widgets/filter_bar.dart';
+import 'widgets/no_trips_yet.dart';
+import 'widgets/officer_bar.dart';
+import 'widgets/portal_charts.dart';
+import 'widgets/portal_table.dart';
+import 'widgets/portal_widgets.dart';
+
+enum _Section {
+  home('Today', 'Home', Icons.home_outlined, Permission.dashboardRead),
+  map('Map', 'Map', Icons.map_outlined, Permission.heatmapRead),
+  analytics('Analytics', 'Analytics', Icons.insert_chart_outlined, Permission.analyticsRead),
+  flows('Origin–Destination', 'Flows', Icons.compare_arrows, Permission.analyticsRead),
+  transit('Tourism & Transit', 'Transit', Icons.directions_bus_outlined, Permission.analyticsRead),
+  actions('Recommendations', 'Actions', Icons.checklist, Permission.analyticsRead),
+  advisories('Public advisories', 'Advisories', Icons.campaign_outlined, Permission.dashboardRead);
+
+  const _Section(this.title, this.shortTitle, this.icon, this.needs);
+  final String title;
+  final String shortTitle;
+  final IconData icon;
+
+  /// Without this, the officer does not see the page at all.
+  final Permission needs;
+
+  /// The map is named after the region.
+  String titleFor(Region region) => this == map ? '${region.name} map' : title;
+
+  /// Home is always today, and advisories are written rather than analysed, so
+  /// the traffic filters don't apply to them.
+  bool get filtered => this != home && this != advisories;
+}
 
 /// Government mobility portal. Shipped as a separate entry point
 /// (`lib/admin_main.dart`) so none of this code is in the citizen app.
 class AdminDashboard extends ConsumerStatefulWidget {
-  const AdminDashboard({super.key});
+  const AdminDashboard({super.key, required this.onSignOut});
+  final VoidCallback onSignOut;
 
   @override
   ConsumerState<AdminDashboard> createState() => _AdminDashboardState();
 }
 
 class _AdminDashboardState extends ConsumerState<AdminDashboard> {
-  int _index = 0;
+  _Section _chosen = _Section.home;
 
-  static const _titles = ['Overview', 'Heatmap', 'Origin–Destination', 'Tourism & Transit', 'Recommendations'];
-  static const _icons = [
-    Icons.dashboard_outlined,
-    Icons.layers_outlined,
-    Icons.compare_arrows_rounded,
-    Icons.landscape_outlined,
-    Icons.lightbulb_outline_rounded,
-  ];
+  /// Home, if the page that was open is no longer permitted.
+  _Section get _section => ref.read(officerProvider).can(_chosen.needs) ? _chosen : _Section.home;
+
+  void _open(_Section s) => setState(() => _chosen = s);
 
   @override
   Widget build(BuildContext context) {
-    final summary = ref.watch(mobilitySummaryProvider);
-    final demo = ref.watch(adminDemoModeProvider);
-    final wide = MediaQuery.sizeOf(context).width >= 860;
-
-    final body = summary.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(
-        child: EmptyState(
-          icon: Icons.lock_outline_rounded,
-          title: 'Could not load data',
-          message: 'Check that this account has admin access.\n$e',
-        ),
-      ),
-      data: (s) => s.totalTrips == 0
-          ? const Center(
-              child: EmptyState(
-                icon: Icons.inbox_outlined,
-                title: 'No summaries yet',
-                message: 'Data appears once citizens opt in and complete trips.',
-              ),
-            )
-          : _page(s),
-    );
+    final officer = ref.watch(officerProvider);
+    final sections = [for (final s in _Section.values) if (officer.can(s.needs)) s];
+    final size = MediaQuery.sizeOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final rail = size.width >= 720;
+    // The switch gets a row of its own where the title would be squeezed.
+    final wide = size.width >= scaler.scale(860);
+    // The account menu has the same details where there is no room.
+    final profile = size.height >= scaler.scale(600);
+    // The state of the data joins the officer's profile if one line fits both.
+    final oneLine = profile && size.width >= scaler.scale(1400);
+    final section = _section;
+    // The filters lie over the map where there is room for them.
+    final overMap = section == _Section.map && wide && size.height >= 600;
+    final page = section == _Section.advisories ? const AdvisoriesPage() : _analytics(overMap);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Yathri · ${_titles[_index]}'),
-        actions: [
-          if (demo)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Center(child: Pill('Demo data', color: AppColors.terracotta, background: AppColors.terracottaSoft)),
-            ),
-        ],
+      appBar: _TitleBar(
+        title: section.titleFor(ref.watch(regionProvider)),
+        // The full name, where the page's title still fits beside it.
+        named: size.width >= scaler.scale(wide ? 1000 : 600),
+        menu: !rail,
+        source: wide,
+        onSignOut: widget.onSignOut,
       ),
-      body: wide
-          ? Row(children: [
-              NavigationRail(
-                backgroundColor: AppColors.naturalWhite,
-                selectedIndex: _index,
-                labelType: NavigationRailLabelType.all,
-                onDestinationSelected: (i) => setState(() => _index = i),
-                destinations: [
-                  for (var i = 0; i < _titles.length; i++)
-                    NavigationRailDestination(icon: Icon(_icons[i]), label: Text(_titles[i])),
-                ],
+      drawer: rail ? null : _NavigationDrawer(sections: sections, current: section, onSelected: _open),
+      body: SafeArea(
+        child: Column(children: [
+          if (profile) OfficerBar(status: oneLine ? const _DataNotes() : null),
+          Expanded(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (rail) _Rail(sections: sections, current: section, onSelected: _open),
+              Expanded(
+                child: Column(children: [
+                  if (!wide) const _SourceRow(),
+                  if (section.filtered && !overMap) const TrafficFilterBar(),
+                  Expanded(
+                    child: Reveal(
+                      key: ValueKey(section),
+                      blur: section != _Section.map && section != _Section.home,
+                      child: page,
+                    ),
+                  ),
+                  if (!oneLine) const _StatusBar(),
+                ]),
               ),
-              Expanded(child: body),
-            ])
-          : body,
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: [
-                for (var i = 0; i < _titles.length; i++)
-                  NavigationDestination(icon: Icon(_icons[i]), label: _titles[i].split(' ').first),
-              ],
-            ),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 
-  Widget _page(MobilitySummary s) => switch (_index) {
-        0 => _Overview(summary: s),
-        1 => _Heatmap(summary: s),
-        2 => _OdMatrix(summary: s),
-        3 => _TourismTransit(summary: s),
-        _ => _Recommendations(summary: s),
-      };
+  Widget _analytics(bool filtersOverMap) {
+    // The map takes each new hour by itself. The page need not start over.
+    final (hasError, hasValue) = ref.watch(filteredTripsProvider.select((t) => (t.hasError, t.hasValue)));
+    if (hasError && !hasValue) {
+      return PortalNotice(
+        title: 'Could not load trips',
+        message: 'The database refused the request or could not be reached. '
+            'Check your connection, and that this account still has access to this region.',
+        action: OutlinedButton(onPressed: () => reloadTrips(ref), child: const Text('Try again')),
+      );
+    }
+    if (!hasValue && ref.watch(liveStatusProvider) == LiveStatus.offline) {
+      return const PortalNotice(
+        title: 'Firebase cannot be reached',
+        message: 'Check your connection. Trips appear here by themselves once it is back.',
+      );
+    }
+    switch (ref.watch(noTripsYetProvider)) {
+      case null:
+        return const Center(child: PortalLoader());
+      case true:
+        return const NoTripsYet();
+      case false:
+    }
+    if (_section == _Section.home) {
+      return PortalHomePage(
+        onOpenArea: !ref.watch(officerProvider).can(_Section.map.needs)
+            ? null
+            : (area) {
+                // Home counts today, so the map opens on today as well.
+                ref.read(trafficFilterProvider.notifier).showToday();
+                ref.read(selectedAreaProvider.notifier).select(area);
+                _open(_Section.map);
+              },
+      );
+    }
+    if (_section == _Section.map) return TrafficMapPage(filters: filtersOverMap);
+
+    final s = ref.watch(mobilitySummaryProvider).value;
+    if (s == null) return const Center(child: PortalLoader());
+    if (s.totalTrips < 5) {
+      return const PortalNotice(
+        title: 'Not enough trips to show',
+        message: 'Fewer than 5 trips match these filters, so they stay hidden to protect privacy. '
+            'Try a longer period.',
+      );
+    }
+    return switch (_section) {
+      _Section.analytics => AnalyticsPage(summary: s),
+      _Section.flows => _OdMatrix(summary: s),
+      _Section.transit => _TourismTransit(summary: s),
+      _ => _Recommendations(summary: s),
+    };
+  }
 }
 
-class _Overview extends StatelessWidget {
-  const _Overview({required this.summary});
-  final MobilitySummary summary;
+/// The product, the page, where its data comes from and the account.
+class _TitleBar extends StatelessWidget implements PreferredSizeWidget {
+  const _TitleBar({
+    required this.title,
+    required this.named,
+    required this.menu,
+    required this.source,
+    required this.onSignOut,
+  });
+  final String title;
+  final bool named;
+  final bool menu;
+  final bool source;
+  final VoidCallback onSignOut;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(48);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final maxHour = summary.hourly.fold<int>(0, (a, b) => b > a ? b : a);
-    String hourLabel(int h) => '${h % 12 == 0 ? 12 : h % 12}${h < 12 ? 'a' : 'p'}';
-
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Wrap(spacing: 16, runSpacing: 16, children: [
-        _Kpi('Trips analysed', '${summary.totalTrips}'),
-        _Kpi('Public transport share', '${(summary.publicTransportShare * 100).round()}%'),
-        _Kpi('Peak hours', summary.peakHours.map(hourLabel).join(', ')),
-        _Kpi('Suppressed cells (k<5)', '${summary.suppressedCells}'),
-      ]),
-      const SectionHeader('Peak hour analytics'),
-      SoftCard(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: PortalColors.surface,
+        border: Border(bottom: BorderSide(color: PortalColors.line)),
+      ),
+      child: SafeArea(
+        bottom: false,
         child: SizedBox(
-          height: 180,
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            for (var h = 0; h < 24; h++)
+          height: 48,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Row(children: [
+              if (menu)
+                IconButton(
+                  tooltip: 'Pages',
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                  icon: const Icon(Icons.menu_rounded, size: 20, color: PortalColors.ink),
+                )
+              else
+                const SizedBox(width: Gap.x2),
               Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  Container(
-                    height: maxHour == 0 ? 2 : 2 + 130 * summary.hourly[h] / maxHour,
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: summary.peakHours.contains(h) ? AppColors.terracotta : AppColors.forest.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(4),
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: named ? 'FlowAtlas Government Portal' : 'FlowAtlas'),
+                    TextSpan(
+                      text: '   $title',
+                      style: const TextStyle(color: PortalColors.inkMuted, fontWeight: FontWeight.w400),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  if (h % 3 == 0) Text(hourLabel(h), style: theme.textTheme.bodySmall) else const SizedBox(height: 16),
-                ]),
+                  ]),
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-          ]),
+              if (source) ...const [DataSourceChip(), SizedBox(width: Gap.x2), DataSourceSwitch()],
+              AccountMenu(onSignOut: onSignOut),
+              const SizedBox(width: Gap.x1),
+            ]),
+          ),
         ),
       ),
-      const SectionHeader('Mode share'),
-      SoftCard(
-        child: Column(children: [
-          for (final e in (summary.modeShare.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(children: [
-                Icon(e.key.icon, color: e.key.color, size: 20),
-                const SizedBox(width: 10),
-                SizedBox(width: 80, child: Text(e.key.label)),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                        value: e.value, minHeight: 8, backgroundColor: AppColors.line, color: e.key.color),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(width: 44, child: Text('${(e.value * 100).round()}%', textAlign: TextAlign.end)),
-              ]),
-            ),
-        ]),
-      ),
-      const SectionHeader('Travel trend (trips per day)'),
-      SoftCard(child: _TrendChart(days: summary.dailyTrips)),
-    ]);
+    );
   }
 }
 
-class _Kpi extends StatelessWidget {
-  const _Kpi(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: 220,
-        child: SoftCard(child: StatTile(value: value, label: label)),
-      );
-}
-
-class _TrendChart extends StatelessWidget {
-  const _TrendChart({required this.days});
-  final List<MapEntry<DateTime, int>> days;
+class _Rail extends StatelessWidget {
+  const _Rail({required this.sections, required this.current, required this.onSelected});
+  final List<_Section> sections;
+  final _Section current;
+  final ValueChanged<_Section> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final max = days.fold<int>(0, (a, e) => e.value > a ? e.value : a);
-    return SizedBox(
-      height: 120,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        for (final e in days)
-          Expanded(
-            child: Tooltip(
-              message: '${e.key.day}/${e.key.month}: ${e.value}',
-              child: Container(
-                height: max == 0 ? 2 : 2 + 110 * e.value / max,
-                margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                decoration: BoxDecoration(color: AppColors.gold, borderRadius: BorderRadius.circular(3)),
+    final theme = Theme.of(context);
+    final width = MediaQuery.textScalerOf(context).scale(72).clamp(72.0, 128.0);
+    return Container(
+      width: width,
+      decoration: const BoxDecoration(
+        color: PortalColors.surface,
+        border: Border(right: BorderSide(color: PortalColors.line)),
+      ),
+      child: ListView(padding: const EdgeInsets.symmetric(vertical: Gap.x1), children: [
+        for (final s in sections)
+          Semantics(
+            button: true,
+            selected: s == current,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () => onSelected(s),
+                child: AnimatedContainer(
+                  duration: Motion.of(context, Motion.hover),
+                  curve: Motion.curve,
+                  constraints: const BoxConstraints(minHeight: 56),
+                  padding: const EdgeInsets.symmetric(vertical: Gap.x1, horizontal: Gap.half),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        width: 2,
+                        color: PortalColors.accent.withValues(alpha: s == current ? 1 : 0),
+                      ),
+                    ),
+                  ),
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(s.icon, size: 20, color: s == current ? PortalColors.accent : PortalColors.inkMuted),
+                    const SizedBox(height: Gap.half),
+                    Text(
+                      s.shortTitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        letterSpacing: 0,
+                        color: s == current ? PortalColors.ink : PortalColors.inkMuted,
+                      ),
+                    ),
+                  ]),
+                ),
               ),
             ),
           ),
@@ -213,122 +300,198 @@ class _TrendChart extends StatelessWidget {
   }
 }
 
-class _Heatmap extends StatelessWidget {
-  const _Heatmap({required this.summary});
-  final MobilitySummary summary;
+class _NavigationDrawer extends ConsumerWidget {
+  const _NavigationDrawer({required this.sections, required this.current, required this.onSelected});
+  final List<_Section> sections;
+  final _Section current;
+  final ValueChanged<_Section> onSelected;
 
   @override
-  Widget build(BuildContext context) {
-    final cells = summary.heat;
-    if (cells.isEmpty) {
-      return const Center(child: EmptyState(icon: Icons.layers_clear_outlined, title: 'Nothing to map', message: 'No zone has enough trips to display.'));
-    }
-    final max = cells.first.weight;
-    // Zone cells are drawn as translucent squares: darker = more traffic.
-    final polygons = [
-      for (final c in cells)
-        Polygon(
-          points: [
-            LatLng(c.zone.latIndex * 0.01, c.zone.lngIndex * 0.01),
-            LatLng((c.zone.latIndex + 1) * 0.01, c.zone.lngIndex * 0.01),
-            LatLng((c.zone.latIndex + 1) * 0.01, (c.zone.lngIndex + 1) * 0.01),
-            LatLng(c.zone.latIndex * 0.01, (c.zone.lngIndex + 1) * 0.01),
-          ],
-          color: Color.lerp(AppColors.gold, AppColors.danger, c.weight / max)!
-              .withValues(alpha: 0.25 + 0.5 * c.weight / max),
-          borderStrokeWidth: 0,
+  Widget build(BuildContext context, WidgetRef ref) => Drawer(
+        backgroundColor: PortalColors.surface,
+        shape: const RoundedRectangleBorder(),
+        child: SafeArea(
+          child: ListView(children: [
+            Padding(
+              padding: const EdgeInsets.all(Gap.x2),
+              child: Text(ref.watch(officerProvider).government, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            for (final s in sections)
+              ListTile(
+                leading: Icon(s.icon, size: 20),
+                title: Text(s.titleFor(ref.watch(regionProvider))),
+                selected: s == current,
+                selectedColor: PortalColors.accent,
+                selectedTileColor: PortalColors.canvas,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  onSelected(s);
+                },
+              ),
+          ]),
         ),
+      );
+}
+
+/// The data source controls on screens too narrow for them in the title bar.
+class _SourceRow extends StatelessWidget {
+  const _SourceRow();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: PortalColors.surface,
+          border: Border(bottom: BorderSide(color: PortalColors.line)),
+        ),
+        child: const SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: Gap.x2, vertical: Gap.x1),
+          child: Row(children: [DataSourceSwitch(), SizedBox(width: Gap.x2), DataSourceChip()]),
+        ),
+      );
+}
+
+/// How much is on show, how fresh it is and what is left out.
+class _DataNotes extends ConsumerWidget {
+  const _DataNotes();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(liveStatusProvider);
+    final snapshot = ref.watch(adminSnapshotProvider).value;
+    final shown = ref.watch(filteredTripsProvider).value?.length;
+    final notes = [
+      if (shown != null) shown < 5 ? 'Under 5 trips match' : '${formatCount(context, shown)} trips match',
+      if (status != null && snapshot != null) 'Updated ${DateFormat('h:mm:ss a').format(snapshot.receivedAt)}',
+      if (snapshot?.truncated ?? false) 'Only the newest ${formatCount(context, snapshot!.trips.length)} trips are loaded',
+      'Groups under 5 are hidden',
     ];
-    return FlutterMap(
-      options: MapOptions(
-        initialCenter: LatLng(cells.first.zone.centerLat, cells.first.zone.centerLng),
-        initialZoom: 11.5,
-      ),
-      children: [
-        TileLayer(urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', userAgentPackageName: 'in.yathri.admin'),
-        PolygonLayer(polygons: polygons),
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      for (final (i, n) in notes.indexed) ...[
+        if (i > 0) const SizedBox(width: Gap.x2),
+        Text(n, style: Theme.of(context).textTheme.bodySmall),
       ],
-    );
+    ]);
   }
 }
 
-class _OdMatrix extends StatelessWidget {
+/// [_DataNotes] along the bottom, where they do not fit beside the profile.
+class _StatusBar extends StatelessWidget {
+  const _StatusBar();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: PortalColors.surface,
+          border: Border(top: BorderSide(color: PortalColors.line)),
+        ),
+        child: const SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: Gap.x2, vertical: Gap.half),
+          child: _DataNotes(),
+        ),
+      );
+}
+
+class _OdMatrix extends ConsumerWidget {
   const _OdMatrix({required this.summary});
   final MobilitySummary summary;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Text('Top origin–destination pairs. Pairs with fewer than 5 trips are hidden to protect privacy.',
-          style: theme.textTheme.bodySmall),
-      const SizedBox(height: 12),
-      SoftCard(
-        padding: const EdgeInsets.all(8),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            columns: const [
-              DataColumn(label: Text('Origin')),
-              DataColumn(label: Text('Destination')),
-              DataColumn(label: Text('Trips'), numeric: true),
-              DataColumn(label: Text('Main mode')),
-              DataColumn(label: Text('Avg km'), numeric: true),
-            ],
-            rows: [
-              for (final p in summary.topOd)
-                DataRow(cells: [
-                  DataCell(Text('${p.origin}')),
-                  DataCell(Text('${p.destination}')),
-                  DataCell(Text('${p.trips}')),
-                  DataCell(Row(children: [Icon(p.dominantMode.icon, size: 18, color: p.dominantMode.color), const SizedBox(width: 6), Text(p.dominantMode.label)])),
-                  DataCell(Text(p.avgKm.toStringAsFixed(1))),
-                ]),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final region = ref.watch(regionProvider);
+    return PortalPage(name: 'flows', children: [
+      PortalPanel(
+        title: 'Busiest pairs of areas',
+        note: 'Each area is about 1 km wide. Pairs with fewer than 5 trips are hidden.',
+        padding: EdgeInsets.fromLTRB(0, Gap.x2, 0, summary.topOd.isEmpty ? Gap.x2 : Gap.x1),
+        child: summary.topOd.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.x2),
+                child: Text('No pair of areas has 5 or more trips.', style: Theme.of(context).textTheme.bodyMedium),
+              )
+            : PortalTable(
+                name: 'flows',
+                sortBy: 2,
+                search: 'Find a place',
+                columns: const [
+                  PortalColumn('Origin', numeric: false, width: 176),
+                  PortalColumn('Destination', numeric: false, width: 176),
+                  PortalColumn('Trips'),
+                  PortalColumn('Main mode', numeric: false, width: 112),
+                  PortalColumn('Average distance'),
+                ],
+                rows: [
+                  for (final p in summary.topOd)
+                    PortalTableRow(
+                      cells: [
+                        region.nameOf(p.origin),
+                        region.nameOf(p.destination),
+                        formatCount(context, p.trips),
+                        p.dominantMode.label,
+                        region.config.distance(p.avgKm, exact: true),
+                      ],
+                      values: [
+                        region.nameOf(p.origin),
+                        region.nameOf(p.destination),
+                        p.trips,
+                        p.dominantMode.label,
+                        p.avgKm,
+                      ],
+                    ),
+                ],
+              ),
       ),
     ]);
   }
 }
 
-class _TourismTransit extends StatelessWidget {
+class _TourismTransit extends ConsumerWidget {
   const _TourismTransit({required this.summary});
   final MobilitySummary summary;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final transit = [TransportMode.bus, TransportMode.metro, TransportMode.train];
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      Text('Public transport usage', style: theme.textTheme.titleLarge),
-      const SizedBox(height: 12),
-      Row(children: [
-        for (final m in transit)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: SoftCard(child: StatTile(value: '${((summary.modeShare[m] ?? 0) * 100).round()}%', label: m.label)),
-            ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final region = ref.watch(regionProvider);
+    const transit = [TransportMode.bus, TransportMode.metro, TransportMode.train];
+    final places = summary.tourismByDestination;
+    return PortalPage(name: 'transit', children: [
+      PortalRow(children: [
+        (
+          1,
+          PortalPanel(
+            title: 'Public transport',
+            note: 'Share of all trips.',
+            child: Column(children: [
+              for (final m in transit)
+                BarRow(
+                  label: m.label,
+                  share: summary.modeShare[m] ?? 0,
+                  value: summary.modeShare[m] == null ? '–' : '${(summary.modeShare[m]! * 100).round()}%',
+                ),
+            ]),
           ),
-      ]),
-      const SectionHeader('Tourist flow'),
-      Text('Long weekend journeys (30 km+) by destination zone.', style: theme.textTheme.bodySmall),
-      const SizedBox(height: 12),
-      if (summary.tourismByDestination.isEmpty)
-        const SoftCard(child: Text('No destination has enough long weekend trips yet.'))
-      else
-        SoftCard(
-          child: Column(children: [
-            for (final c in summary.tourismByDestination)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.landscape_rounded, color: AppColors.forest),
-                title: Text('Zone ${c.zone}'),
-                trailing: Text('${c.weight} trips'),
-              ),
-          ]),
         ),
+        (
+          2,
+          PortalPanel(
+            title: 'Tourist flow',
+            note: 'Weekend journeys of ${region.config.distance(MobilityAnalytics.tourismKm)} or more, by where they ended.',
+            child: places.isEmpty
+                ? Text('No destination has 5 or more long weekend trips.', style: Theme.of(context).textTheme.bodyMedium)
+                : Column(children: [
+                    for (final c in places)
+                      BarRow(
+                        label: region.nameOf(c.zone),
+                        share: c.weight / places.first.weight,
+                        value: '${formatCount(context, c.weight)} trips',
+                      ),
+                  ]),
+          ),
+        ),
+      ]),
     ]);
   }
 }
@@ -339,40 +502,74 @@ class _Recommendations extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     if (summary.recommendations.isEmpty) {
-      return const Center(child: EmptyState(icon: Icons.check_circle_outline, title: 'No recommendations yet', message: 'More data is needed to make a reliable suggestion.'));
+      return const PortalNotice(
+        title: 'No recommendations yet',
+        message: 'More trips are needed to make a reliable suggestion.',
+      );
     }
-    return ListView(padding: const EdgeInsets.all(20), children: [
-      for (final r in summary.recommendations) ...[
-        SoftCard(
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(_icon(r.kind), color: AppColors.terracotta),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(r.title, style: theme.textTheme.titleMedium)),
-                  Pill(r.priority.name.toUpperCase(),
-                      color: r.priority == Priority.high ? AppColors.danger : AppColors.forest,
-                      background: r.priority == Priority.high ? AppColors.terracottaSoft : AppColors.forestSoft),
-                ]),
-                const SizedBox(height: 4),
-                Text(r.rationale, style: theme.textTheme.bodySmall),
-              ]),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-      ],
+    return PortalPage(name: 'actions', children: [
+      PortalPanel(
+        title: 'Places to look first',
+        note: 'Worked out from the trips that match the filters. Treat them as a starting point, not as decisions.',
+        padding: const EdgeInsets.only(top: Gap.x1),
+        child: Column(children: [for (final r in summary.recommendations) _RecommendationRow(r)]),
+      ),
     ]);
   }
+}
 
-  IconData _icon(RecommendationKind k) => switch (k) {
-        RecommendationKind.busFrequency => Icons.directions_bus_rounded,
-        RecommendationKind.newBusStop => Icons.add_location_alt_rounded,
-        RecommendationKind.roadExpansion => Icons.add_road_rounded,
-        RecommendationKind.tourismFacility => Icons.landscape_rounded,
-        RecommendationKind.parking => Icons.local_parking_rounded,
-      };
+/// Priority, what to do and why, in one line where there is room.
+class _RecommendationRow extends StatelessWidget {
+  const _RecommendationRow(this.item);
+  final Recommendation item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (priority, colour) = switch (item.priority) {
+      Priority.high => ('High', PortalColors.red),
+      Priority.medium => ('Medium', PortalColors.orange),
+      Priority.low => ('Low', PortalColors.mark),
+    };
+    final kind = switch (item.kind) {
+      RecommendationKind.busFrequency => 'Bus frequency',
+      RecommendationKind.newBusStop => 'New bus stop',
+      RecommendationKind.roadExpansion => 'Road',
+      RecommendationKind.tourismFacility => 'Tourism',
+      RecommendationKind.parking => 'Parking',
+    };
+    final title = Text(item.title, style: theme.textTheme.titleMedium?.copyWith(height: 20 / 13));
+    final reason = Text(item.rationale, style: theme.textTheme.bodyMedium?.copyWith(color: PortalColors.inkMuted));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Gap.x2, vertical: 12),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: PortalColors.line))),
+      child: LayoutBuilder(builder: (context, box) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final tag = Row(mainAxisSize: MainAxisSize.min, children: [
+          StatusDot(colour),
+          const SizedBox(width: Gap.x1),
+          Text(priority, style: theme.textTheme.labelMedium),
+        ]);
+        if (box.maxWidth < scaler.scale(840)) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Wrap(spacing: Gap.x2, children: [tag, Text(kind, style: theme.textTheme.bodySmall)]),
+            const SizedBox(height: Gap.half),
+            title,
+            reason,
+          ]);
+        }
+        return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: scaler.scale(88), child: Padding(padding: const EdgeInsets.only(top: 2), child: tag)),
+          SizedBox(
+            width: scaler.scale(112),
+            child: Padding(padding: const EdgeInsets.only(top: 2), child: Text(kind, style: theme.textTheme.bodySmall)),
+          ),
+          Expanded(flex: 2, child: title),
+          const SizedBox(width: Gap.x3),
+          Expanded(flex: 3, child: reason),
+        ]);
+      }),
+    );
+  }
 }

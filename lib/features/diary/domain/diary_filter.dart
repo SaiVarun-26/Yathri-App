@@ -47,7 +47,7 @@ class DiaryFilter {
 
   /// Shown when the filter matches nothing.
   String get emptyMessage => switch (kind) {
-        DiaryFilterKind.all => 'Every trip Yathri detects is written here for you.',
+        DiaryFilterKind.all => 'Every trip FlowAtlas detects is written here for you.',
         DiaryFilterKind.today => 'No trips today yet.',
         DiaryFilterKind.yesterday => 'No trips yesterday.',
         DiaryFilterKind.week => 'No trips this week yet.',

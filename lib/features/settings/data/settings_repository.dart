@@ -50,10 +50,12 @@ class SettingsRepository {
 
   Future<void> save(AppSettings s) async {
     final p = await SharedPreferences.getInstance();
-    await p.setBool(_onboarding, s.onboardingDone);
-    await p.setBool(_tracking, s.trackingEnabled);
-    await p.setBool(_share, s.shareAnonymously);
+    // Written before the consent itself: the background service must never see
+    // sharing switched on without the time from which it applies.
     final since = s.consentSinceMs;
     if (since != null) await p.setInt(_consentSince, since);
+    await p.setBool(_share, s.shareAnonymously);
+    await p.setBool(_onboarding, s.onboardingDone);
+    await p.setBool(_tracking, s.trackingEnabled);
   }
 }

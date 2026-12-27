@@ -165,6 +165,16 @@ class TripDetectionEngine {
     }
   }
 
+  /// Picks up the trip that was being recorded when the service was stopped,
+  /// by going through its [fixes] again. Closes it if it has ended since.
+  void restore(Iterable<TrackPoint> fixes, DateTime now) {
+    fixes.forEach(ingest);
+    tick(now);
+  }
+
+  /// Drops an in-progress trip without saving it.
+  void discard() => _reset();
+
   /// Forces completion of an in-progress trip (e.g. service shutting down).
   void flush() {
     if (_phase == TrackingPhase.travelling) {

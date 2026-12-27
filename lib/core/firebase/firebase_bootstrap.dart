@@ -7,10 +7,13 @@ import '../../firebase_options.dart';
 /// Initialises Firebase if it has been configured. Returns false when running
 /// in local-only mode so the app degrades gracefully instead of crashing.
 abstract final class FirebaseBootstrap {
-  static Future<bool> init() async {
+  /// [keepOffline] saves what the database holds on the device, so writes wait
+  /// for a connection. The Government portal turns it off: it must show what
+  /// the server has now, or say that it cannot.
+  static Future<bool> init({bool keepOffline = true}) async {
     try {
       await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-      if (!kIsWeb) _enableOfflinePersistence();
+      if (keepOffline && !kIsWeb) _enableOfflinePersistence();
       return true;
     } catch (e) {
       debugPrint('Firebase unavailable, running local-only: $e');

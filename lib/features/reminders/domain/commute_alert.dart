@@ -40,8 +40,10 @@ class CommuteRoute {
 /// departure time, the phone is still where they usually leave from, and
 /// nothing has moved since well before that time.
 abstract final class LateCommuteChecker {
-  static const _earliestAfterMin = 10;
-  static const _latestAfterMin = 45;
+  /// How far past the usual time counts as late, in minutes. Home uses the
+  /// same limits.
+  static const lateFrom = 10;
+  static const lateUntil = 45;
   static const _quietBeforeMin = 90;
 
   static CommuteRoute? check({
@@ -61,7 +63,7 @@ abstract final class LateCommuteChecker {
     for (final r in routes) {
       if (r.weekdayKind != isWeekday) continue;
       final late = nowMin - r.medianMinute;
-      if (late < _earliestAfterMin || late > _latestAfterMin) continue;
+      if (late < lateFrom || late > lateUntil) continue;
       if (r.originZoneId != here) continue;
       if (alreadyAlerted.contains(r.dayKey(now))) continue;
       final quietSince = midnight.add(Duration(minutes: r.medianMinute - _quietBeforeMin));

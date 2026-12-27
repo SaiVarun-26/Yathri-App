@@ -15,7 +15,6 @@ Future<void> main() async {
     debugPrint('Unhandled error: $error');
     return true;
   };
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.dark,
@@ -25,6 +24,6 @@ Future<void> main() async {
 
   runApp(ProviderScope(
     overrides: [firebaseAvailableProvider.overrideWithValue(firebaseReady)],
-    child: const YathriApp(),
+    child: const FlowAtlasApp(),
   ));
 }

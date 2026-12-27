@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/common_widgets.dart';
 import '../../analytics/presentation/insights_screen.dart';
 import '../../places/providers/places_providers.dart';
 import '../../reminders/providers/commute_providers.dart';
@@ -31,6 +33,15 @@ class _HomeShellState extends ConsumerState<HomeShell>
     PrivacyScreen(),
   ];
 
+  /// Icon, selected icon and label, in the order of [_tabs].
+  static const _destinations = <(IconData, IconData, String)>[
+    (Icons.home_outlined, Icons.home_rounded, 'Home'),
+    (Icons.menu_book_outlined, Icons.menu_book_rounded, 'Diary'),
+    (Icons.insights_outlined, Icons.insights_rounded, 'Insights'),
+    (Icons.emoji_events_outlined, Icons.emoji_events_rounded, 'Rewards'),
+    (Icons.shield_outlined, Icons.shield_rounded, 'Privacy'),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -58,57 +69,75 @@ class _HomeShellState extends ConsumerState<HomeShell>
     // Background work that keeps names and commute alerts current.
     ref.watch(placeGeocoderProvider);
     ref.watch(commuteSyncProvider);
-    return Scaffold(
-      // Keep lines readable on tablets and foldables instead of stretching
-      // cards across the whole screen.
-      body: LayoutBuilder(
-        builder: (context, constraints) => Align(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            width: constraints.maxWidth > 900 ? 760 : constraints.maxWidth,
-            height: constraints.maxHeight,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              switchInCurve: Curves.easeOutCubic,
-              transitionBuilder: (child, anim) =>
-                  FadeTransition(opacity: anim, child: child),
-              child: KeyedSubtree(key: ValueKey(_index), child: _tabs[_index]),
-            ),
+    void open(int i) {
+      HapticFeedback.selectionClick();
+      setState(() => _index = i);
+    }
+
+    // Tablets, unfolded foldables and landscape phones get a side rail, so
+    // the bar does not eat height or stretch across a wide screen.
+    final wide = MediaQuery.sizeOf(context).width >= 700;
+
+    final page = ReadableWidth(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOutCubic,
+        transitionBuilder: (child, anim) =>
+            FadeTransition(opacity: anim, child: child),
+        child: KeyedSubtree(key: ValueKey(_index), child: _tabs[_index]),
+      ),
+    );
+
+    if (wide) {
+      return Scaffold(
+        body: SafeArea(
+          child: Row(
+            children: [
+              // Scrolls when a landscape phone is too short for five entries.
+              LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: IntrinsicHeight(
+                      child: NavigationRail(
+                        backgroundColor: AppColors.naturalWhite,
+                        indicatorColor: AppColors.forestSoft,
+                        labelType: NavigationRailLabelType.all,
+                        groupAlignment: -0.6,
+                        selectedIndex: _index,
+                        onDestinationSelected: open,
+                        destinations: [
+                          for (final (icon, selected, label) in _destinations)
+                            NavigationRailDestination(
+                              icon: Icon(icon),
+                              selectedIcon: Icon(selected),
+                              label: Text(label),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: page),
+            ],
           ),
         ),
-      ),
+      );
+    }
+
+    return Scaffold(
+      body: page,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) {
-          HapticFeedback.selectionClick();
-          setState(() => _index = i);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book_rounded),
-            label: 'Diary',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights_rounded),
-            label: 'Insights',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.emoji_events_outlined),
-            selectedIcon: Icon(Icons.emoji_events_rounded),
-            label: 'Rewards',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.shield_outlined),
-            selectedIcon: Icon(Icons.shield_rounded),
-            label: 'Privacy',
-          ),
+        onDestinationSelected: open,
+        destinations: [
+          for (final (icon, selected, label) in _destinations)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selected),
+              label: label,
+            ),
         ],
       ),
     );

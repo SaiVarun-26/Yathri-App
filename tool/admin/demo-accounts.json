@@ -1,0 +1,18 @@
+[
+  {
+    "email": "tn.admin@flowatlas.gov",
+    "name": "Tamil Nadu Demo Officer",
+    "government": "Tamil Nadu Transport Authority",
+    "country": "India",
+    "region": "Tamil Nadu",
+    "permissions": ["dashboard.read", "analytics.read", "heatmap.read"]
+  },
+  {
+    "email": "sl.admin@flowatlas.gov",
+    "name": "Sri Lanka Demo Officer",
+    "government": "Sri Lanka Transport Authority",
+    "country": "Sri Lanka",
+    "region": "National",
+    "permissions": ["dashboard.read", "analytics.read", "heatmap.read"]
+  }
+]

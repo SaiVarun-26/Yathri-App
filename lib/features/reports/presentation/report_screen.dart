@@ -43,7 +43,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       if (bytes == null) return;
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/yathri-report.png');
+      final file = File('${dir.path}/flowatlas-report.png');
       await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
       await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: report.shareText));
     } catch (_) {
@@ -75,73 +75,71 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Reports')),
-      body: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-        children: [
-          if (report == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 80),
-              child: EmptyState(
-                icon: Icons.auto_stories_rounded,
-                title: 'No reports yet',
-                message: 'Your first monthly report appears after your first trip.',
-              ),
-            )
-          else ...[
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: false, label: Text('Month')),
-                ButtonSegment(value: true, label: Text('Year')),
-              ],
-              selected: {_yearly},
-              onSelectionChanged: (s) => setState(() {
-                _yearly = s.first;
-                _selected = 0;
-              }),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                itemCount: periods,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, i) => ChoiceChip(
-                  label: Text(_yearly ? '${years[i]}' : DateFormat('MMM y').format(months[i])),
-                  selected: i == index,
-                  showCheckmark: false,
-                  selectedColor: AppColors.forest,
-                  backgroundColor: AppColors.naturalWhite,
-                  side: const BorderSide(color: AppColors.line),
-                  labelStyle: TextStyle(color: i == index ? AppColors.naturalWhite : AppColors.ink),
-                  onSelected: (_) => setState(() => _selected = i),
+      body: ReadableWidth(
+        child: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+          children: [
+            if (report == null)
+              const Padding(
+                padding: EdgeInsets.only(top: 80),
+                child: EmptyState(
+                  icon: Icons.auto_stories_rounded,
+                  title: 'No reports yet',
+                  message: 'Your first monthly report appears after your first trip.',
                 ),
+              )
+            else ...[
+              SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Month')),
+                  ButtonSegment(value: true, label: Text('Year')),
+                ],
+                selected: {_yearly},
+                onSelectionChanged: (s) => setState(() {
+                  _yearly = s.first;
+                  _selected = 0;
+                }),
               ),
-            ),
-            const SizedBox(height: 16),
-            RepaintBoundary(key: _cardKey, child: _ReportCard(report: report)),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _sharing ? null : () => _share(report!),
-              icon: _sharing
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.ios_share_rounded),
-              label: const Text('Share as picture'),
+              const SizedBox(height: 12),
+              ChipStrip(
+                children: [
+                  for (var i = 0; i < periods; i++)
+                    ChoiceChip(
+                      label: Text(_yearly ? '${years[i]}' : DateFormat('MMM y').format(months[i])),
+                      selected: i == index,
+                      showCheckmark: false,
+                      selectedColor: AppColors.forest,
+                      backgroundColor: AppColors.naturalWhite,
+                      side: const BorderSide(color: AppColors.line),
+                      labelStyle: TextStyle(color: i == index ? AppColors.naturalWhite : AppColors.ink),
+                      onSelected: (_) => setState(() => _selected = i),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              RepaintBoundary(key: _cardKey, child: _ReportCard(report: report)),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _sharing ? null : () => _share(report!),
+                icon: _sharing
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.ios_share_rounded),
+                label: const Text('Share as picture'),
+              ),
+            ],
+            if (weekly != null) ...[
+              const SectionHeader('This week'),
+              MilestoneCardView(card: weekly),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Reports are made on your phone. Only the picture you choose to share leaves it.',
+              style: theme.textTheme.bodySmall,
             ),
           ],
-          if (weekly != null) ...[
-            const SectionHeader('This week'),
-            MilestoneCardView(card: weekly),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            'Reports are made on your phone. Only the picture you choose to share leaves it.',
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -176,7 +174,7 @@ class _ReportCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(report.period,
-                style: const TextStyle(color: AppColors.gold, fontSize: 12, fontWeight: FontWeight.w700)),
+                style: const TextStyle(color: AppColors.goldSoft, fontSize: 12, fontWeight: FontWeight.w700)),
           ),
           const Spacer(),
           if (mode != null) Icon(mode.icon, color: AppColors.gold),
@@ -200,7 +198,7 @@ class _ReportCard extends StatelessWidget {
               ]),
             ),
         const SizedBox(height: 6),
-        Text('YATHRI',
+        Text('FLOWATLAS',
             style: TextStyle(color: onDark.withValues(alpha: 0.5), letterSpacing: 3, fontWeight: FontWeight.w800)),
       ]),
     );

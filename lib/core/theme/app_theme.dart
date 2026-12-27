@@ -85,6 +85,15 @@ abstract final class AppTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         ),
       ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          foregroundColor: AppColors.ink,
+          selectedForegroundColor: AppColors.forest,
+          selectedBackgroundColor: AppColors.forestSoft,
+          side: const BorderSide(color: AppColors.line),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: AppColors.naturalWhite),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((s) =>
             s.contains(WidgetState.selected) ? AppColors.naturalWhite : AppColors.inkMuted),

@@ -6,12 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/soft_card.dart';
+import '../../../../core/widgets/common_widgets.dart';
 import '../../providers/tracking_providers.dart';
 import '../../services/tracking_service.dart';
 import '../../services/trip_detection_engine.dart';
 
-/// Shows what Yathri is doing right now: Waiting, Detecting or Travelling.
+/// Shows what FlowAtlas is doing right now: Waiting, Detecting or Travelling.
 class StatusCard extends ConsumerWidget {
   const StatusCard({super.key});
 
@@ -67,19 +67,35 @@ class StatusCard extends ConsumerWidget {
         ),
         boxShadow: const [BoxShadow(color: Color(0x1A402C14), blurRadius: 28, offset: Offset(0, 10))],
       ),
-      child: SoftCard(
-        color: Colors.transparent,
-        padding: const EdgeInsets.all(20),
-        child: AnimatedSwitcher(
+      child: Material(
+        type: MaterialType.transparency,
+        // Grows and shrinks smoothly; the phases are not all the same height.
+        child: AnimatedSize(
           duration: const Duration(milliseconds: 350),
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(anim),
-              child: child,
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween(begin: const Offset(0, 0.06), end: Offset.zero).animate(anim),
+                  child: child,
+                ),
+              ),
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  // Outgoing phase fades without holding the old height.
+                  for (final p in previous) Positioned(top: 0, left: 0, right: 0, child: p),
+                  ?current,
+                ],
+              ),
+              child: KeyedSubtree(key: ValueKey(key), child: body),
             ),
           ),
-          child: KeyedSubtree(key: ValueKey(key), child: body),
         ),
       ),
     );
@@ -157,10 +173,13 @@ class _TravellingState extends State<_Travelling> {
     const onDark = AppColors.naturalWhite;
     final theme = Theme.of(context);
     Widget stat(String v, String l) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(v, style: theme.textTheme.titleLarge?.copyWith(color: onDark)),
-            Text(l, style: theme.textTheme.bodySmall?.copyWith(color: onDark.withValues(alpha: 0.7))),
-          ]),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FitText(v, style: theme.textTheme.titleLarge?.copyWith(color: onDark)),
+              Text(l, style: theme.textTheme.bodySmall?.copyWith(color: onDark.withValues(alpha: 0.7))),
+            ]),
+          ),
         );
 
     return Column(
@@ -182,11 +201,31 @@ class _TravellingState extends State<_Travelling> {
         Row(children: [
           stat(Fmt.km(t.liveDistanceM / 1000), 'Distance'),
           stat(Fmt.duration(elapsed), 'Time'),
-          stat('${t.liveSpeedKmh.round()} km/h', 'Speed'),
+          stat(Fmt.kmh(t.liveSpeedKmh), 'Speed'),
         ]),
       ],
     );
   }
+}
+
+/// Why detection could not start, and what the user can do about it.
+class TrackingProblem {
+  const TrackingProblem._(this.message, this.button, [this.open]);
+  final String message;
+  final String button;
+
+  /// Opens the setting that needs changing. Null when asking again is enough.
+  final Future<void> Function()? open;
+
+  static TrackingProblem? of(TrackingPermissionResult? result, TrackingService service) => switch (result) {
+        null || TrackingPermissionResult.granted => null,
+        TrackingPermissionResult.denied =>
+          const TrackingProblem._('FlowAtlas needs location access to notice your trips.', 'Turn on detection'),
+        TrackingPermissionResult.deniedForever => TrackingProblem._(
+            'Location permission is blocked. Allow it in the app\'s settings.', 'Open settings', service.openAppSettings),
+        TrackingPermissionResult.locationServicesOff => TrackingProblem._(
+            'Your phone\'s location is off. Turn it on to detect trips.', 'Turn on location', service.openLocationSettings),
+      };
 }
 
 class _Off extends ConsumerWidget {
@@ -196,14 +235,7 @@ class _Off extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final perm = tracking.permission;
-    final message = switch (perm) {
-      TrackingPermissionResult.deniedForever =>
-        'Location permission is blocked. Open app settings to allow it.',
-      TrackingPermissionResult.denied => 'Yathri needs location access to notice your trips.',
-      TrackingPermissionResult.locationServicesOff => 'Turn on location services to start detecting trips.',
-      _ => 'Turn on detection and your trips will appear here by themselves.',
-    };
+    final problem = TrackingProblem.of(tracking.permission, ref.watch(trackingServiceProvider));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -213,7 +245,8 @@ class _Off extends ConsumerWidget {
           Expanded(child: Text('Trip detection is off', style: theme.textTheme.titleLarge)),
         ]),
         const SizedBox(height: 10),
-        Text(message, style: theme.textTheme.bodySmall),
+        Text(problem?.message ?? 'Turn on detection and your trips will appear here by themselves.',
+            style: theme.textTheme.bodySmall),
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
@@ -221,14 +254,11 @@ class _Off extends ConsumerWidget {
             onPressed: () async {
               HapticFeedback.selectionClick();
               // This card is replaced once tracking starts; resolve before awaiting.
-              final notifier = ref.read(trackingProvider.notifier);
               final service = ref.read(trackingServiceProvider);
-              final result = await notifier.enable();
-              if (result == TrackingPermissionResult.deniedForever) {
-                await service.openLocationSettings();
-              }
+              final result = await ref.read(trackingProvider.notifier).enable();
+              await TrackingProblem.of(result, service)?.open?.call();
             },
-            child: Text(perm == TrackingPermissionResult.deniedForever ? 'Open settings' : 'Turn on detection'),
+            child: Text(problem?.button ?? 'Turn on detection'),
           ),
         ),
       ],
@@ -251,9 +281,14 @@ class _PulseIconState extends State<_PulseIcon> with SingleTickerProviderStateMi
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.pulsing) _c.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Stay still for people who have turned animations off.
+    if (widget.pulsing && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_c.isAnimating) _c.repeat();
+    } else {
+      _c.stop();
+    }
   }
 
   @override

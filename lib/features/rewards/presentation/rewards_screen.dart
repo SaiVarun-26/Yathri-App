@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/soft_card.dart';
 import '../../analytics/providers/analytics_providers.dart';
 import '../domain/goals.dart';
 import '../domain/rewards.dart';
 import '../providers/goals_providers.dart';
+import '../providers/offers_providers.dart';
 
 class RewardsScreen extends ConsumerWidget {
   const RewardsScreen({super.key});
@@ -17,32 +19,44 @@ class RewardsScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final r = ref.watch(rewardsProvider);
     final goals = ref.watch(goalProgressProvider);
+    final offers = ref.watch(partnerOffersProvider).value ?? const <PartnerOffer>[];
 
     return SafeArea(
       child: ListView(
+        key: const PageStorageKey('rewards'),
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text('Rewards', style: theme.textTheme.displaySmall),
+            child: Row(children: [
+              Expanded(child: Text('Rewards', style: theme.textTheme.displaySmall)),
+              const MeaningsButton({
+                'XP': 'Points for every trip, more for longer and greener ones. Challenges and achievements add extra. '
+                    'XP takes you up the levels.',
+                'Eco points': 'Earned when a trip pollutes less than the same trip by car. Walking and cycling earn the most.',
+                'Green streak': 'Days in a row without a car, bike, auto or taxi.',
+              }),
+            ]),
           ),
           const SizedBox(height: 20),
           _LevelCard(r: r),
           const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: _StreakTile(
-                  icon: Icons.local_fire_department_rounded,
-                  value: '${r.streakDays}',
-                  label: 'Green streak, days'),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StreakTile(
-                  icon: Icons.emoji_events_outlined, value: '${r.longestStreakDays}', label: 'Best streak'),
-            ),
-          ]),
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(
+                child: _StreakTile(
+                    icon: Icons.local_fire_department_rounded,
+                    value: '${r.streakDays}',
+                    label: 'Green streak, days'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StreakTile(
+                    icon: Icons.emoji_events_outlined, value: '${r.longestStreakDays}', label: 'Best streak'),
+              ),
+            ]),
+          ),
           const SectionHeader('Your goals'),
           for (final g in goals) ...[
             _GoalTile(goal: g, onTap: () => _editGoal(context, ref, g)),
@@ -53,10 +67,19 @@ class RewardsScreen extends ConsumerWidget {
           const SectionHeader('Achievements'),
           for (final b in r.badges) ...[_BadgeTile(badge: b), const SizedBox(height: 12)],
           const SectionHeader('Partner offers'),
-          for (final o in r.offers) ...[
-            _OfferTile(offer: o, unlocked: RewardsEngine.isUnlocked(o, r)),
-            const SizedBox(height: 12),
-          ],
+          if (offers.isEmpty)
+            SoftCard(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'No partner offers yet. When one is announced it will appear here, and your level decides which you can use.',
+                style: theme.textTheme.bodyMedium,
+              ),
+            )
+          else
+            for (final o in offers) ...[
+              _OfferTile(offer: o, unlocked: RewardsEngine.isUnlocked(o, r)),
+              const SizedBox(height: 12),
+            ],
         ],
       ),
     );
@@ -69,7 +92,7 @@ class RewardsScreen extends ConsumerWidget {
       GoalKind.walk => ('Kilometres to walk each week', current.walkKmPerWeek),
       GoalKind.cycle => ('Kilometres to cycle each week', current.cycleKmPerWeek),
       GoalKind.fuel => ('Fuel budget per month (₹, 0 for none)', current.fuelBudgetPerMonth),
-      GoalKind.eco => ('Eco score to reach (1 to 100)', current.ecoScoreTarget.toDouble()),
+      GoalKind.eco => ('Green score to reach (1 to 100)', current.ecoScoreTarget.toDouble()),
     };
     final controller = TextEditingController(text: initial == 0 ? '' : initial.toStringAsFixed(initial % 1 == 0 ? 0 : 1));
 
@@ -118,24 +141,39 @@ class _LevelCard extends StatelessWidget {
       padding: const EdgeInsets.all(22),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('LEVEL ${r.level}',
-            style: const TextStyle(color: AppColors.gold, letterSpacing: 2, fontWeight: FontWeight.w800)),
+            style: const TextStyle(color: AppColors.goldSoft, letterSpacing: 2, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
         Text(r.levelName, style: theme.textTheme.headlineMedium?.copyWith(color: AppColors.naturalWhite)),
         const SizedBox(height: 18),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('${r.xp}', style: theme.textTheme.displaySmall?.copyWith(color: AppColors.naturalWhite)),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text('XP', style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.7))),
+        // Drops the eco points to a second line when they no longer fit.
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: Fmt.count(r.xp),
+                    style: theme.textTheme.displaySmall?.copyWith(color: AppColors.naturalWhite),
+                  ),
+                  TextSpan(
+                    text: '  XP',
+                    style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.75)),
+                  ),
+                ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('${Fmt.count(r.ecoPoints)} eco points',
+                    style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.75))),
+              ),
+            ],
           ),
-          const Spacer(),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Text('${r.ecoPoints} eco points',
-                style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.7))),
-          ),
-        ]),
+        ),
         const SizedBox(height: 14),
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
@@ -155,7 +193,7 @@ class _LevelCard extends StatelessWidget {
         Text(
           r.xpForNextLevel == null
               ? 'Top level reached'
-              : '${r.xpForNextLevel! - r.xpIntoLevel} XP to ${r.nextLevelName}',
+              : '${Fmt.count(r.xpForNextLevel! - r.xpIntoLevel)} XP to ${r.nextLevelName}',
           style: TextStyle(color: AppColors.naturalWhite.withValues(alpha: 0.75), fontSize: 12.5),
         ),
       ]),
@@ -239,7 +277,7 @@ class _ChallengeTile extends StatelessWidget {
         Row(children: [
           Expanded(child: Text(c.title, style: theme.textTheme.titleMedium)),
           Pill(c.done ? 'Done' : '+${c.rewardXp} XP',
-              color: c.done ? AppColors.gold : AppColors.forest,
+              color: c.done ? AppColors.goldText : AppColors.forest,
               background: c.done ? AppColors.naturalWhite : AppColors.forestSoft),
         ]),
         const SizedBox(height: 2),

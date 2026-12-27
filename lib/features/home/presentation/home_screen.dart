@@ -33,7 +33,7 @@ class HomeScreen extends ConsumerWidget {
     final summary = ref.watch(homeSummaryProvider);
     final profile = ref.watch(fuelProfileValueProvider);
     final reminders = ref.watch(remindersProvider);
-    final alerts = ref.watch(alertsProvider).value ?? const <LocalAlert>[];
+    final alerts = ref.watch(activeAlertsProvider);
     final tracking = ref.watch(trackingProvider);
     final maintenance = ref.watch(maintenanceProvider);
     final loading = ref.watch(tripsProvider).isLoading;
@@ -47,6 +47,7 @@ class HomeScreen extends ConsumerWidget {
         color: AppColors.forest,
         onRefresh: () => ref.read(tripsProvider.notifier).importPending(),
         child: ListView(
+          key: const PageStorageKey('home'),
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
@@ -99,7 +100,10 @@ class HomeScreen extends ConsumerWidget {
                 },
               ),
             ],
-            const SectionHeader('Today'),
+            const SectionHeader(
+              'Today',
+              trailing: MeaningsButton(_meanings),
+            ),
             SoftCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,14 +128,15 @@ class HomeScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      Flexible(
-                        child: Pill(
-                          _trendLabel(summary.dayTrend, 'yesterday'),
-                          color: _trendColor(summary.dayTrend),
-                          background: _trendColor(summary.dayTrend)
-                              .withValues(alpha: 0.12),
+                      if (summary.dayTrend != null)
+                        Flexible(
+                          child: Pill(
+                            _trendLabel(summary.dayTrend, 'yesterday by now'),
+                            color: _trendColor(summary.dayTrend),
+                            background: _trendColor(summary.dayTrend)
+                                .withValues(alpha: 0.12),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -145,7 +150,7 @@ class HomeScreen extends ConsumerWidget {
                         summary.today.tripCount == 1 ? 'Trip' : 'Trips',
                       ),
                       if (showFuel)
-                        (Fmt.rupees(fuel.today.costInr), 'Fuel spent'),
+                        (Fmt.rupees(fuel.today.costInr), 'Fuel cost'),
                       (
                         summary.ecoScoreToday == null
                             ? '–'
@@ -166,7 +171,7 @@ class HomeScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Visited most this month: ${summary.mostVisitedPlace}.',
+                            'Visited most in the last 30 days: ${summary.mostVisitedPlace}.',
                             style: theme.textTheme.bodySmall,
                           ),
                         ),
@@ -228,7 +233,7 @@ class HomeScreen extends ConsumerWidget {
                       (Fmt.km(week.distanceKm), 'Distance'),
                       (_time(week.duration), 'Travel time'),
                       if (showFuel)
-                        (Fmt.rupees(fuel.week.costInr), 'Fuel spent'),
+                        (Fmt.rupees(fuel.week.costInr), 'Fuel cost'),
                       (week.dominantMode?.label ?? '–', 'Most used'),
                     ],
                   ),
@@ -240,7 +245,7 @@ class HomeScreen extends ConsumerWidget {
               child: StatGrid(
                 rowGap: 18,
                 tiles: [
-                  (Fmt.km(summary.month.distanceKm), 'Kilometres'),
+                  (Fmt.km(summary.month.distanceKm), 'Distance'),
                   ('${summary.month.tripCount}', 'Trips'),
                   (Fmt.rupees(summary.moneyThisMonth), 'Money spent'),
                   if (showFuel) (Fmt.rupees(fuel.month.costInr), 'Fuel cost'),
@@ -287,8 +292,17 @@ class HomeScreen extends ConsumerWidget {
   static String _time(Duration d) =>
       d.inSeconds < 30 ? '0 min' : Fmt.duration(d);
 
+  static const _meanings = {
+    'Stuck in traffic': 'Time in a car, bike, bus, auto or taxi going slower than about 20 km an hour.',
+    'Green score':
+        'How clean your travel was. 100 means no pollution, like walking or cycling. 0 is the same as going everywhere by car.',
+    'Fuel cost': 'Worked out from the mileage and fuel price you entered in Insights.',
+    'Money spent': 'Fuel for your own car or bike, plus estimated fares for buses, autos, taxis and trains.',
+    'Average day': 'How long you travel on days when you go out.',
+  };
+
   static String _trendLabel(double? trend, String against) {
-    if (trend == null) return 'No travel $against';
+    if (trend == null) return 'Nothing to compare with last week yet';
     final pct = (trend.abs() * 100).round();
     if (pct < 3) return 'About the same as $against';
     return '${trend > 0 ? '+' : '−'}$pct% vs $against';

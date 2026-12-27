@@ -49,7 +49,7 @@ class MilestoneCardView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(card.period,
-                  style: const TextStyle(color: AppColors.gold, fontSize: 12, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(color: AppColors.goldSoft, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
             const Spacer(),
             if (mode != null) Icon(mode.icon, color: AppColors.gold),
@@ -63,18 +63,27 @@ class MilestoneCardView extends StatelessWidget {
             metric(Fmt.duration(card.duration), 'Travel time'),
             metric(mode?.label ?? '—', 'Mode'),
           ]),
-          const SizedBox(height: 16),
-          Row(children: [
-            metric(Fmt.rupees(card.moneySavedInr), 'Money saved'),
-            metric('${card.ecoPoints}', 'Eco points'),
-            const Expanded(child: SizedBox.shrink()),
-          ]),
+          if (card.savedMoney || card.ecoPoints > 0) ...[
+            const SizedBox(height: 16),
+            Row(children: [
+              if (card.savedMoney) metric(Fmt.rupees(card.moneySavedInr), 'Money saved'),
+              if (card.ecoPoints > 0) metric(Fmt.count(card.ecoPoints), 'Eco points'),
+              for (var i = 0; i < (card.savedMoney && card.ecoPoints > 0 ? 1 : 2); i++)
+                const Expanded(child: SizedBox.shrink()),
+            ]),
+          ],
           const SizedBox(height: 18),
           Row(children: [
-            Text('YATHRI',
-                style: TextStyle(
-                    color: onDark.withValues(alpha: 0.5), letterSpacing: 3, fontWeight: FontWeight.w800)),
-            const Spacer(),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('FLOWATLAS',
+                    style: TextStyle(
+                        color: onDark.withValues(alpha: 0.5), letterSpacing: 3, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            const SizedBox(width: 8),
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: AppColors.gold),
               onPressed: () => SharePlus.instance.share(ShareParams(text: card.shareText)),

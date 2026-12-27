@@ -1,6 +1,15 @@
 import 'package:flutter/foundation.dart';
 
-enum AlertType { roadClosure, weather, construction, festival, tourism }
+enum AlertType {
+  roadClosure('Road closure'),
+  weather('Weather'),
+  construction('Construction'),
+  festival('Festival'),
+  tourism('Tourism');
+
+  const AlertType(this.label);
+  final String label;
+}
 
 @immutable
 class LocalAlert {
@@ -25,6 +34,19 @@ class LocalAlert {
 
 abstract interface class AlertsRepository {
   Stream<List<LocalAlert>> watch();
+}
+
+/// Posts alerts to citizens in one region. Only that region's government
+/// accounts may.
+abstract interface class AlertsPublisher {
+  Future<void> publish({
+    required AlertType type,
+    required String title,
+    required String message,
+    required DateTime expiresAt,
+  });
+
+  Future<void> withdraw(String id);
 }
 
 /// Used in local-only mode.

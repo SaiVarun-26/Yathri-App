@@ -33,6 +33,17 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Secrets: never commit
+*service-account*.json
+/android/key.properties
+/tool/admin/node_modules/
+
+# Firebase CLI
+.firebase/
+
+# Vercel CLI
+.vercel/
+
 # Symbolication related
 app.*.symbols
 
@@ -46,3 +57,4 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+/tool/rules/node_modules/

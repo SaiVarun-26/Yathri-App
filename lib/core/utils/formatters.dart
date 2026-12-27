@@ -2,12 +2,19 @@ import 'package:intl/intl.dart';
 
 abstract final class Fmt {
   static final _rupee = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 0);
+  static final _count = NumberFormat.decimalPattern('en_IN');
   static final _time = DateFormat('h:mm a');
   static final _day = DateFormat('EEEE, d MMM');
 
   static String rupees(num v) => _rupee.format(v);
 
+  /// "1,23,456", grouped the Indian way.
+  static String count(int n) => _count.format(n);
+
   static String km(double km) => km < 10 ? '${km.toStringAsFixed(1)} km' : '${km.round()} km';
+
+  /// The word joiner keeps "km/h" from being split across two lines.
+  static String kmh(double v) => '${v.round()} km/\u2060h';
 
   static String duration(Duration d) {
     if (d.inMinutes < 1) return '${d.inSeconds} sec';

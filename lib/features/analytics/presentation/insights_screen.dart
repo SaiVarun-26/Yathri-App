@@ -11,8 +11,8 @@ import '../../trips/providers/trip_providers.dart';
 import '../domain/travel_analytics.dart';
 import '../providers/analytics_providers.dart';
 
-/// Plain-language cards. Each answers one question: how much did I travel,
-/// what did it cost, what are my habits, what is worth knowing.
+/// Plain-language cards. The summary comes first, then every figure with a
+/// sentence saying what it means. No charts to work out.
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key});
 
@@ -50,6 +50,7 @@ class InsightsScreen extends ConsumerWidget {
 
     return SafeArea(
       child: ListView(
+        key: const PageStorageKey('insights'),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -61,105 +62,88 @@ class InsightsScreen extends ConsumerWidget {
             showSelectedIcon: false,
             segments: [
               for (final p in InsightPeriod.values)
-                ButtonSegment(value: p, label: Text(p.label)),
+                ButtonSegment(
+                  value: p,
+                  // Shrinks rather than breaking inside the button.
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(p.label, maxLines: 1),
+                  ),
+                ),
             ],
             selected: {period},
             onSelectionChanged: (s) =>
                 ref.read(insightPeriodProvider.notifier).select(s.first),
           ),
 
-          const SectionHeader('Travel overview'),
-          if (!a.hasData)
-            _NoTrips(period: period)
-          else
-            SoftCard(
-              child: StatGrid(
-                tiles: [
-                  (Fmt.km(o.distanceKm), 'Total distance'),
-                  ('${o.tripCount}', 'Total trips'),
-                  (Fmt.duration(o.travelTime), 'Total travel time'),
-                  (
-                    o.avgSpeedKmh == 0 ? '–' : '${o.avgSpeedKmh.round()} km/h',
-                    'Average speed',
-                  ),
-                  (o.favouriteMode?.mode.label ?? '–', 'Favourite transport'),
-                ],
+          if (!a.hasData) ...[
+            const SizedBox(height: 20),
+            _NoTrips(period: period),
+          ] else ...[
+            const SectionHeader('In short'),
+            _Summary(sentences: a.sentences),
+            const SectionHeader('How much you travelled'),
+            _Facts([
+              _Fact('Distance', Fmt.km(o.distanceKm), 'All your trips added together.'),
+              _Fact('Trips', '${o.tripCount}', 'One trip is one journey, from setting off to stopping.'),
+              _Fact('Time travelling', Fmt.duration(o.travelTime), 'From setting off to arriving, traffic and stops included.'),
+              _Fact(
+                'Average speed',
+                o.avgSpeedKmh == 0 ? '–' : Fmt.kmh(o.avgSpeedKmh),
+                'Only while you were moving. Time spent stopped is left out.',
               ),
-            ),
-          if (a.hasData &&
-              a.previousTripCount > 0 &&
-              a.distanceChange != null) ...[
-            const SizedBox(height: 14),
-            _ComparisonCard(analytics: a),
+              if (o.favouriteMode case final usual?)
+                _Fact(
+                  'How you usually travel',
+                  usual.mode.label,
+                  '${usual.trips} of your ${o.tripCount} trips.',
+                ),
+            ]),
           ],
 
           const SectionHeader('Money'),
           const FuelCostCard(),
 
           if (a.hasData) ...[
-            const SectionHeader('Travel behaviour'),
-            SoftCard(
-              child: StatGrid(
-                tiles: [
-                  (b.mostVisited?.name ?? 'Not yet', 'Most visited place'),
-                  (
-                    b.longestTrip == null
-                        ? '–'
-                        : Fmt.km(b.longestTrip!.distanceKm),
-                    'Longest trip',
-                  ),
-                  (
-                    b.shortestTrip == null
-                        ? '–'
-                        : Fmt.km(b.shortestTrip!.distanceKm),
-                    'Shortest trip',
-                  ),
-                  (
-                    b.avgCommuteMinutes == null
-                        ? 'Still learning'
-                        : '${b.avgCommuteMinutes!.round()} min',
-                    'Average commute',
-                  ),
-                  (
-                    b.mostActiveWeekday == null
-                        ? 'Not yet'
-                        : TravelAnalytics.weekdayName(b.mostActiveWeekday!),
-                    'Most active day',
-                  ),
-                  (
-                    b.mostActiveHour == null
-                        ? 'Not yet'
-                        : TravelAnalytics.hourLabel(b.mostActiveHour!),
-                    'Most active hour',
-                  ),
-                ],
+            const SectionHeader('Your habits'),
+            _Facts([
+              _Fact(
+                'Place you go to most',
+                b.mostVisited?.name ?? 'Not yet',
+                b.mostVisited == null
+                    ? 'Shown once you have been somewhere twice. Home is not counted.'
+                    : 'You arrived there ${b.mostVisited!.visits} times. Home is not counted.',
               ),
-            ),
-            if (a.peakHour != null) ...[
-              const SectionHeader('When you travel'),
-              SoftCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _HourBars(counts: a.hourlyTrips, peakHour: a.peakHour!),
-                    const SizedBox(height: 14),
-                    Text(
-                      'You start the most trips between '
-                      '${TravelAnalytics.hourLabel(a.peakHour!)} and '
-                      '${TravelAnalytics.hourLabel(a.peakHour! + 1)}.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'That is when roads are busiest for you, so leaving a little earlier can save time.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
+              _Fact(
+                'Usual commute',
+                b.avgCommuteMinutes == null ? 'Still learning' : '${b.avgCommuteMinutes!.round()} min',
+                b.avgCommuteMinutes == null
+                    ? 'Shown once FlowAtlas sees you repeat the same trip on different days.'
+                    : 'How long the trip you repeat most days takes, on average.',
               ),
-            ],
-            if (a.weekdayTrips + a.weekendTrips > 0) ...[
-              const SectionHeader('Your week'),
+              _Fact(
+                'Busiest day',
+                b.mostActiveWeekday == null ? 'No clear day' : TravelAnalytics.weekdayName(b.mostActiveWeekday!),
+                b.mostActiveWeekday == null
+                    ? 'Your trips are spread out, or there are too few to say.'
+                    : 'The day of the week you travel most often.',
+              ),
+              _Fact(
+                'Busiest time',
+                a.peakHour == null
+                    ? 'No clear time'
+                    : '${TravelAnalytics.hourLabel(a.peakHour!)} to ${TravelAnalytics.hourLabel(a.peakHour! + 1)}',
+                a.peakHour == null
+                    ? 'There are too few trips to say yet.'
+                    : 'When you set off most often. Leaving a little earlier may help you avoid traffic.',
+              ),
+              if (o.tripCount > 1) ...[
+                _Fact('Longest trip', Fmt.km(b.longestTrip!.distanceKm), 'The furthest you went in one trip.'),
+                _Fact('Shortest trip', Fmt.km(b.shortestTrip!.distanceKm), 'Short trips are often quicker on foot or by cycle.'),
+              ],
+            ]),
+            if (a.weekdayTrips > 0 && a.weekendTrips > 0) ...[
+              const SectionHeader('Weekdays and weekends'),
               SoftCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,45 +175,19 @@ class InsightsScreen extends ConsumerWidget {
               ),
             ],
             if (a.routes.isNotEmpty) ...[
-              const SectionHeader('Frequent routes'),
+              const SectionHeader('Trips you make often'),
               SoftCard(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      '"Usually" is the time the trip takes on a typical day.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 14),
                     for (var i = 0; i < a.routes.length; i++) ...[
                       if (i > 0) const Divider(height: 22),
                       _RouteRow(route: a.routes[i]),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-            if (a.sentences.isNotEmpty) ...[
-              const SectionHeader('In plain words'),
-              SoftCard(
-                child: Column(
-                  children: [
-                    for (var i = 0; i < a.sentences.length; i++) ...[
-                      if (i > 0) const Divider(height: 24),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Padding(
-                            padding: EdgeInsets.only(top: 2),
-                            child: Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 18,
-                              color: AppColors.gold,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              a.sentences[i],
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                          ),
-                        ],
-                      ),
                     ],
                   ],
                 ),
@@ -275,58 +233,78 @@ class InsightsScreen extends ConsumerWidget {
   }
 }
 
-/// "Compared with last week/month" in one line, with a trend arrow.
-class _ComparisonCard extends StatelessWidget {
-  const _ComparisonCard({required this.analytics});
-  final TravelAnalytics analytics;
+/// The few things most worth knowing, as sentences.
+class _Summary extends StatelessWidget {
+  const _Summary({required this.sentences});
+  final List<String> sentences;
+
+  @override
+  Widget build(BuildContext context) => SoftCard(
+        color: AppColors.goldSoft,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < sentences.length; i++) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Text(sentences[i], style: Theme.of(context).textTheme.bodyLarge),
+            ],
+          ],
+        ),
+      );
+}
+
+/// One figure and what it means, in words anyone can follow.
+@immutable
+class _Fact {
+  const _Fact(this.label, this.value, this.meaning);
+  final String label;
+  final String value;
+  final String meaning;
+}
+
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+  final List<_Fact> facts;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final change = analytics.distanceChange!;
-    final pct = (change.abs() * 100).round();
-    final last = analytics.period == InsightPeriod.week
-        ? 'last week'
-        : 'last month';
-    final direction = pct < 5
-        ? 'about the same as'
-        : change > 0
-        ? '$pct% more than'
-        : '$pct% less than';
-    final colour = pct < 5
-        ? AppColors.inkMuted
-        : change > 0
-        ? AppColors.terracotta
-        : AppColors.forest;
+    // Side by side needs room; large fonts put the figure underneath.
+    final stacked = MediaQuery.textScalerOf(context).scale(10) > 14;
     return SoftCard(
-      padding: const EdgeInsets.all(16),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            pct < 5
-                ? Icons.trending_flat_rounded
-                : change > 0
-                ? Icons.trending_up_rounded
-                : Icons.trending_down_rounded,
-            color: colour,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'You travelled $direction $last, up to the same day.',
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${analytics.overview.tripCount} trips now, ${analytics.previousTripCount} in the same span before.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
+          for (var i = 0; i < facts.length; i++) ...[
+            if (i > 0) const Divider(height: 26),
+            () {
+              final f = facts[i];
+              final value = Text(
+                f.value,
+                style: theme.textTheme.titleMedium?.copyWith(color: AppColors.forest),
+                textAlign: stacked ? TextAlign.start : TextAlign.end,
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (stacked) ...[
+                    Text(f.label, style: theme.textTheme.bodyLarge),
+                    value,
+                  ] else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: Text(f.label, style: theme.textTheme.bodyLarge)),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 2, child: value),
+                      ],
+                    ),
+                  const SizedBox(height: 2),
+                  Text(f.meaning, style: theme.textTheme.bodySmall),
+                ],
+              );
+            }(),
+          ],
         ],
       ),
     );
@@ -377,72 +355,6 @@ String _weekSplitText(TravelAnalytics a) {
     return 'Weekend trips are longer than weekday ones.';
   }
   return 'Weekday and weekend trips are about the same length.';
-}
-
-/// A small bar for each hour of the day, with the peak hour highlighted.
-class _HourBars extends StatelessWidget {
-  const _HourBars({required this.counts, required this.peakHour});
-
-  final List<int> counts;
-  final int peakHour;
-
-  @override
-  Widget build(BuildContext context) {
-    final maxCount = counts.fold<int>(0, (a, c) => c > a ? c : a);
-    return Column(
-      children: [
-        Semantics(
-          label:
-              'Trips by hour of day. Busiest between '
-              '${TravelAnalytics.hourLabel(peakHour)} and ${TravelAnalytics.hourLabel(peakHour + 1)}.',
-          child: SizedBox(
-            height: 64,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var h = 0; h < 24; h++) ...[
-                  if (h > 0) const SizedBox(width: 2),
-                  Expanded(
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 400),
-                      curve: Curves.easeOutCubic,
-                      height: maxCount == 0 ? 2 : 4 + 60 * counts[h] / maxCount,
-                      decoration: BoxDecoration(
-                        color: h == peakHour
-                            ? AppColors.gold
-                            : AppColors.forest.withValues(alpha: 0.28),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            for (final label in const ['12am', '6am', '12pm', '6pm', '11pm'])
-              Expanded(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(fontSize: 10),
-                  textAlign: label == '12am'
-                      ? TextAlign.left
-                      : label == '11pm'
-                      ? TextAlign.right
-                      : TextAlign.center,
-                ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
 }
 
 class _RouteRow extends StatelessWidget {

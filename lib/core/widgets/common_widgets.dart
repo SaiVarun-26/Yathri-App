@@ -23,6 +23,63 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// A help button that explains the figures around it in everyday words.
+class MeaningsButton extends StatelessWidget {
+  const MeaningsButton(this.meanings, {super.key});
+
+  /// Each figure's name, as shown on the screen, and what it means.
+  final Map<String, String> meanings;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'What these figures mean',
+        icon: const Icon(Icons.help_outline_rounded, color: AppColors.inkMuted),
+        onPressed: () => showModalBottomSheet<void>(
+          context: context,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: _sheet,
+        ),
+      );
+
+  Widget _sheet(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('What these figures mean', style: theme.textTheme.titleLarge),
+            for (final MapEntry(key: name, value: meaning) in meanings.entries) ...[
+              const SizedBox(height: 16),
+              Text(name, style: theme.textTheme.titleMedium),
+              const SizedBox(height: 2),
+              Text(meaning, style: theme.textTheme.bodyMedium),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One line that shrinks a little rather than breaking, for figures such as
+/// "1 h 10 min" in a narrow column.
+class FitText extends StatelessWidget {
+  const FitText(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, style: style, maxLines: 1),
+      );
+}
+
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
@@ -37,20 +94,24 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: accent ?? AppColors.forest,
-            fontSize: 22,
+    // The gap keeps it clear of the figure beside it.
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FitText(
+            value,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: accent ?? AppColors.forest,
+              fontSize: 22,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: theme.textTheme.bodySmall),
-      ],
+          const SizedBox(height: 2),
+          Text(label, style: theme.textTheme.bodySmall),
+        ],
+      ),
     );
   }
 }
@@ -64,6 +125,20 @@ class StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Two columns of double-size text no longer fit on a phone.
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    if (scale > 1.6 && MediaQuery.sizeOf(context).width < 500) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) SizedBox(height: rowGap),
+            StatTile(value: tiles[i].$1, label: tiles[i].$2),
+          ],
+        ],
+      );
+    }
+
     final rows = <Widget>[];
     for (var i = 0; i < tiles.length; i += 2) {
       final left = tiles[i];
@@ -133,6 +208,48 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps lines readable on tablets, foldables and landscape phones instead of
+/// stretching cards across the whole screen.
+class ReadableWidth extends StatelessWidget {
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 720});
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
+}
+
+/// One line of chips that scrolls sideways. Its height follows the font size,
+/// so labels are never cut off.
+class ChipStrip extends StatelessWidget {
+  const ChipStrip({super.key, required this.children, this.padding = EdgeInsets.zero});
+  final List<Widget> children;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    // Keeps its sideways position apart from the page's saved scroll position.
+    key: const PageStorageKey('chips'),
+    scrollDirection: Axis.horizontal,
+    physics: const BouncingScrollPhysics(),
+    padding: padding,
+    child: Row(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          children[i],
+        ],
+      ],
+    ),
+  );
 }
 
 /// Small coloured pill.
