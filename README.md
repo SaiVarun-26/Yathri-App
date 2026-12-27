@@ -24,6 +24,15 @@ The project is designed with a **Privacy First** approach where precise user loc
 
 # ✨ Features
 
+## 👤 Your Account
+
+- Continue with Google: one tap, no password to make up
+- Stays signed in, and the diary comes back on a new phone (without routes, which never leave the old one)
+- Use without an account, and sign in later without losing anything
+- See what is stored about you, download it, sign out or delete the account, all in Settings
+
+---
+
 ## 🚶 Automatic Trip Detection
 
 - Automatic trip start & stop detection
@@ -205,7 +214,7 @@ lib/
 │   ├── widgets
 │   ├── geo
 │   ├── firebase
-│   └── utilities
+│   └── utils
 │
 ├── features/
 │   ├── auth
@@ -234,6 +243,18 @@ Providers
 Presentation
 ```
 
+## Citizen app design
+
+Everything the app is drawn from is in `lib/core/theme` and `lib/core/widgets`.
+
+- **Colour**: white panels on `#F6F7F5` with a thin line around them, and one accent, a deep green. Gold marks where a trip starts, and red is only for deleting
+- **Type**: Inter, the same bundled font as the portal, with figures of equal width so numbers line up
+- **Shape**: no shadows and no gradients. Lists share one panel with lines between the rows, instead of a card for each
+- **Spacing and motion**: `Gaps` and `Motion` hold the only values used. Movement stops when the phone asks for less
+- **Every page** has a loading and an empty state, and is tested at five sizes from a small phone to a tablet, with text up to twice as large
+
+Pages rebuild only when a value they show has changed. Tabs are built when first opened, the diary builds a day at a time, and a hidden tab listens to nothing.
+
 ---
 
 # 🛠 Tech Stack
@@ -257,7 +278,7 @@ Presentation
 
 ## Backend
 
-- Firebase Authentication
+- Firebase Authentication, with Google Sign-In for citizens
 - Firebase Realtime Database
 
 ## Maps
@@ -406,11 +427,18 @@ dart pub global activate flutterfire_cli
 flutterfire configure --platforms=android,web
 ```
 
-1. Enable
+1. Enable, under **Authentication > Sign-in method** and **Realtime Database**
 
-- Anonymous Authentication
-- Email & Password Authentication
+- Google: how citizens sign in
+- Anonymous: people who use the app without an account, and the connection that anonymous summaries are sent on
+- Email & Password: government officers
 - Firebase Realtime Database
+
+Google sign-in also needs to know the app's signing keys:
+
+- In **Project settings > Your apps > Android**, add the SHA-1 and SHA-256 of every key the app is signed with. `cd android && ./gradlew signingReport` prints those on your computer. For the Play Store, also add the **App signing key** and **Upload key** from Play Console, under **App integrity**
+- Download `google-services.json` again and replace `android/app/google-services.json`. Its `oauth_client` list must not be empty. Until then the app says "Google sign-in is not available on this phone right now"
+- In Google Cloud, under **Google Auth Platform**, fill in the app's name, support email and privacy policy, and publish it. The app asks only for name, email and picture
 
 2. Deploy the security rules
 
@@ -418,7 +446,7 @@ flutterfire configure --platforms=android,web
 firebase deploy --only database
 ```
 
-The rules accept only rounded, anonymous summaries, filed under a region. App builds older than these rules cannot share trips until they are updated.
+The rules accept only rounded, anonymous summaries, filed under a region. App builds older than these rules cannot share trips until they are updated. Until they are deployed, people can sign in but their profile cannot be saved. The app tries again each time it opens.
 
 3. Create government accounts
 
@@ -550,13 +578,27 @@ regions/
   sri-lanka/
     trips/{random id}
     alerts/{id}
-users/{uid}/trips/{id}    private backup, readable only by its owner
+users/{uid}/
+  profile                 name, email, picture, country, consent and two dates
+  trips/{id}              private backup
+                          both readable only by their owner
 offers/{id}               partner offers
 ```
 
 A trip goes to one government only: the region it started in or, if it started outside every region, the one it ended in. The phone works this out from the same 1 km areas it already sends, so nothing more is collected. Trips outside every region are not sent.
 
 ## Security model
+
+**Citizens**
+
+- Android shows the account chooser, Google gives the app a signed proof, and Firebase checks it. The app never sees a password
+- The phone keeps the session, so nobody is asked twice. It is checked with the server when the app opens, at most once an hour. If it was withdrawn or the account was blocked, the app goes to the welcome page and says why. Trips on the phone stay. Being offline ends nothing
+- `users/{uid}/profile` can be read and written only by its owner, and the email in it must be the one Firebase has verified. An anonymous session cannot have a profile
+- Anonymous summaries are sent on a second connection with an anonymous session of its own (`AnonymousLink`), so the server never sees one arrive from a named account
+- Someone who used the app without an account and then signs in keeps the same account number, and so their backup. If that Google account already has a diary, the two are joined and the temporary session is deleted
+- If the phone holds another person's trips, the app asks before replacing them
+
+**Officers**
 
 - **Database rules** decide what can be read. `regions/{id}/trips` opens only to the role `government` with `dashboard.read`, and only if the account's country and region give exactly that id. Publishing a notice needs `advisories.write` as well. No account can read `regions/` as a whole, and a national account cannot read a state's data.
 - **The portal** asks only for its own region's path, ignores any record that neither starts nor ends in the region, and keeps each account in a separate scope, so nothing carries over from one sign-in to the next.
@@ -583,7 +625,9 @@ These are also left out of Android's backup.
 
 ## Stored in user's cloud account
 
-A private copy of each trip, under a random account number:
+For someone who signs in with Google, a profile: account number, name, email address, link to the Google picture, country, whether they share anonymous summaries, and the dates of the first and latest sign-in. Someone without an account has no profile.
+
+A private copy of each trip, under the account number:
 
 - Origin and destination zone (about 1 km)
 - Start and end time, and when the copy was last changed
@@ -613,7 +657,7 @@ Never shared
 - Exact coordinates
 - Route
 
-The Government Portal hides any analytics group with fewer than **5 trips** to preserve anonymity. Each summary is stored under a random ID, so summaries cannot be linked to a person or to each other.
+The Government Portal hides any analytics group with fewer than **5 trips** to preserve anonymity. Each summary is stored under a random ID and is sent on a connection that is not signed in as the person, so summaries cannot be linked to a person or to each other.
 
 One place shows a single trip: **Latest incoming trip**, there to check that phones are getting through. It has only the fields above, with areas by name and never as coordinates, and no history or export. It also shows when the open page received the trip, to the minute. That time is not sent by the phone or stored, so it is lost when the page closes.
 
