@@ -64,8 +64,9 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester) async {
+    // Tests draw text in a font about twice as wide as Inter.
     tester.view
-      ..physicalSize = const Size(1440, 2400)
+      ..physicalSize = const Size(2880, 4800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MaterialApp(
@@ -76,10 +77,10 @@ void main() {
   }
 
   Future<void> settle(WidgetTester tester) async {
-    // Reading a map file takes real time.
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(milliseconds: 400));
+    // Reading a map file takes real time, and each step after it a frame.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+      await tester.pump(const Duration(milliseconds: 300));
     }
   }
 
@@ -209,6 +210,7 @@ void main() {
   });
 
   test('signing out forgets the maps', () async {
+    RegionLoader.forget(); // the widget tests above ran on their own clock
     final before = await RegionLoader.load(tamilNadu);
     expect(await RegionLoader.load(tamilNadu), same(before));
     RegionLoader.forget();

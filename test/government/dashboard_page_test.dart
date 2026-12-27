@@ -31,8 +31,9 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester) async {
+    // Tests draw text in a font about twice as wide as Inter.
     tester.view
-      ..physicalSize = const Size(1440, 2400)
+      ..physicalSize = const Size(2880, 4800)
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
@@ -51,6 +52,14 @@ void main() {
     await tester.pump();
   }
 
+  /// Lets data pass from the database through each provider to the page.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+  }
+
   /// A finished journey, through the citizen app's own sharing service.
   Future<void> travel(WidgetTester tester, int journeys) async {
     await tester.runAsync(() async {
@@ -63,7 +72,7 @@ void main() {
     });
     // New trips are shown at most every three seconds.
     await tester.pump(const Duration(seconds: 4));
-    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
   }
 
   Finder inPanel(String text) => find.descendant(of: find.byType(LatestTripPanel), matching: find.text(text));
@@ -77,7 +86,7 @@ void main() {
     await tester.tap(find.text('Live Data'));
     await tester.pump();
     expect(find.text('Viewing Sample Data'), findsNothing);
-    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
     expect(find.text('No trips have been received yet.'), findsOneWidget);
     expect(find.text('Waiting for first trip…'), findsOneWidget);
 
@@ -97,14 +106,14 @@ void main() {
     await tester.tap(find.text('Analytics'));
     await tester.pump();
     // The figures count up to their values.
-    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
     expect(find.text('51 km'), findsOneWidget);
     await travel(tester, 2);
     expect(find.text('68 km'), findsOneWidget, reason: 'the open page follows');
 
     await tester.tap(find.text('Sample Data'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
     expect(find.text('Viewing Sample Data'), findsOneWidget);
     expect(find.text('68 km'), findsNothing);
     expect(db.listening, isEmpty);
