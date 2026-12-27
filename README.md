@@ -153,7 +153,8 @@ Users can see
 
 A separate web portal gives planners anonymous mobility analytics, live from the Realtime Database. One dashboard serves every government: the signed-in account decides which region's map and trips it opens. Tamil Nadu and Sri Lanka are set up today.
 
-- **Home**: today's trips, district coverage, congestion index, average speed and duration, peak hour, most congested district and CO₂, with most compared with the same finished hours of yesterday
+- **Live or sample data**: one switch in the title bar, with a chip that shows whether the live feed is connected
+- **Home**: today's trips and distance, district coverage, congestion index, average speed, distance and duration, peak hour, most used transport, most congested district and CO₂, with most compared with the same finished hours of yesterday, and the last 7 days with the 7 before
 - **Map**: the region's areas, coloured by trips or congestion. Hover one for its trips, congestion, average speed and peak hour; click it to zoom in one level, down to a 1 km heatmap
 - **Time slider**: play or scrub through the hours of the day and watch the traffic change
 - **Analytics**: trips, distance, duration, mode split, peak hours, weekdays against weekends, monthly trend and a sortable district comparison, with CSV and PDF export
@@ -282,7 +283,40 @@ flutter run
 flutter run -d chrome -t lib/admin_main.dart
 ```
 
-Sign in with a government account (see [Firebase Setup](#-firebase-setup)) to see that government's live trips, or choose sample data to explore either region. Sample data is always labelled.
+Sign in with a government account (see [Firebase Setup](#-firebase-setup)) to see that government's dashboard. To explore either region without an account, choose sample data on the sign-in page.
+
+### Live and sample data
+
+The switch at the top right chooses where every figure, chart and map comes from:
+
+- **Live Data** reads `regions/{id}/trips` in the Realtime Database and listens for more. A trip a phone shares appears on the open page within about three seconds, without a refresh. Nothing is made up: with no trips, the dashboard says so.
+- **Sample Data** uses generated trips, is labelled on screen and in exported files, and reads nothing from Firebase.
+
+The two are never mixed. Each has its own providers in `admin_providers.dart`, and switching drops the other's figures and closes its listeners.
+
+A development build opens on sample data and a release build on live data. To choose, add this to the run or build command:
+
+```bash
+--dart-define=YATHRI_PORTAL_DATA=live     # or sample
+```
+
+The chip beside the switch follows the database's own connection state:
+
+| Chip | Meaning |
+|---|---|
+| Connected to Live Data | Trips are arriving as phones send them |
+| Waiting for first trip… | Connected, but this region has never received a trip |
+| Connecting… | Not connected yet. Becomes offline after 8 seconds |
+| Firebase Offline | No connection. The last figures stay, and the rest catch up once it is back |
+| Live Data Refused | The database rules turned the account down. Deploy the rules, and give the account its region |
+
+### Check that phones are getting through
+
+1. Open the dashboard on **Live Data**.
+2. On a phone, turn on anonymous sharing, then complete a journey that starts in the region.
+3. **Latest incoming trip** on the Home page shows it, with the same mode, distance and duration as the phone's Privacy page.
+
+The first trips appear only there. Figures, charts and the map show a group once it has 5 trips, to protect privacy.
 
 ## Check your changes
 
@@ -511,6 +545,8 @@ Never shared
 - Route
 
 The Government Portal hides any analytics group with fewer than **5 trips** to preserve anonymity. Each summary is stored under a random ID, so summaries cannot be linked to a person or to each other.
+
+One place shows a single trip: **Latest incoming trip**, there to check that phones are getting through. It has only the fields above, with areas by name and never as coordinates, and no history or export. It also shows when the open page received the trip, to the minute. That time is not sent by the phone or stored, so it is lost when the page closes.
 
 To draw maps and name places, the app contacts OpenStreetMap and the phone's own map service, which see the neighbourhood being looked up.
 

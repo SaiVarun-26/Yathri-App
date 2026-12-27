@@ -33,8 +33,7 @@ class NoTripsYet extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'The first trip in ${ref.watch(regionProvider).name} appears here by itself. '
-              'Sharing must be on in the app.',
+              'The first trip in ${ref.watch(regionProvider).name} appears by itself once sharing is on in the app.',
               style: theme.textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),

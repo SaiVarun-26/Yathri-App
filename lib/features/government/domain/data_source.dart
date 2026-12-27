@@ -8,8 +8,8 @@ enum DataSource {
   const DataSource(this.label);
   final String label;
 
-  /// Set when building: `--dart-define=PORTAL_DATA=sample` or `live`.
-  static const _flag = String.fromEnvironment('PORTAL_DATA');
+  /// Set when building: `--dart-define=YATHRI_PORTAL_DATA=sample` or `live`.
+  static const _flag = String.fromEnvironment('YATHRI_PORTAL_DATA');
 
   /// What a signed-in officer sees first: sample data while developing and
   /// live data in a release build, unless the flag says otherwise.
@@ -20,7 +20,7 @@ enum DataSource {
         'live' => live,
         'sample' => sample,
         '' => release ? live : sample,
-        _ => throw ArgumentError.value(flag, 'PORTAL_DATA', 'must be "live" or "sample"'),
+        _ => throw ArgumentError.value(flag, 'YATHRI_PORTAL_DATA', 'must be "live" or "sample"'),
       };
 }
 

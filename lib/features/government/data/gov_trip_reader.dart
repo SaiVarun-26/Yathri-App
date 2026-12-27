@@ -63,7 +63,7 @@ class GovTripReader {
       _snapshot(_parse((await _between(from, to).get()).value, const {}));
 
   /// True once any trip at all has been received, however long ago.
-  Future<bool> hasAny() async => (await _byHour.limitToLast(1).get()).value != null;
+  Future<bool> hasAny() async => (await _byHour.limitToLast(1).onValue.first).snapshot.value != null;
 
   GovSnapshot _snapshot(Map<String, AnonymousTripSummary?> records, [ArrivalLog? arrivals]) {
     final now = DateTime.now();
