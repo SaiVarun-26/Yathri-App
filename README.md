@@ -364,13 +364,15 @@ flutter build web -t lib/admin_main.dart
 firebase deploy --only hosting
 ```
 
-Or on Vercel, which builds it by itself:
+Or on Vercel, which builds it by itself. The portal is live at **https://flowatlas-ten.vercel.app**.
 
 ```bash
 npx vercel --prod
 ```
 
 The first run asks you to sign in and to name the project. Keep the settings it finds. `vercel.json` and `tool/vercel/build.sh` tell Vercel how to build, with the Flutter version set in the script, and `.vercelignore` limits what is uploaded to the portal's own code. If the project is connected to GitHub instead, set the branch to release from under **Settings > Environments > Production**. Previews of other branches are marked **Staging** in the header.
+
+Vercel Web Analytics counts visits to the portal. It sets no cookies and receives no trips and no account details. The citizen app has no analytics.
 
 Only officers can get past the sign-in page, but anyone can open it, so deploy the [database rules](#-firebase-setup) first.
 
