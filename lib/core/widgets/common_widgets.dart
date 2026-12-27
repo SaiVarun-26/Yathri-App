@@ -65,6 +65,21 @@ class MeaningsButton extends StatelessWidget {
   }
 }
 
+/// One line that shrinks a little rather than breaking, for figures such as
+/// "1 h 10 min" in a narrow column.
+class FitText extends StatelessWidget {
+  const FitText(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, style: style, maxLines: 1),
+      );
+}
+
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
@@ -79,24 +94,24 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: accent ?? AppColors.forest,
-            fontSize: 22,
+    // The gap keeps it clear of the figure beside it.
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FitText(
+            value,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: accent ?? AppColors.forest,
+              fontSize: 22,
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        // The gap keeps it clear of the figure beside it.
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: Text(label, style: theme.textTheme.bodySmall),
-        ),
-      ],
+          const SizedBox(height: 2),
+          Text(label, style: theme.textTheme.bodySmall),
+        ],
+      ),
     );
   }
 }

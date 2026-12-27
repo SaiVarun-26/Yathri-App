@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/common_widgets.dart';
 import '../../providers/tracking_providers.dart';
 import '../../services/tracking_service.dart';
 import '../../services/trip_detection_engine.dart';
@@ -172,10 +173,13 @@ class _TravellingState extends State<_Travelling> {
     const onDark = AppColors.naturalWhite;
     final theme = Theme.of(context);
     Widget stat(String v, String l) => Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(v, style: theme.textTheme.titleLarge?.copyWith(color: onDark)),
-            Text(l, style: theme.textTheme.bodySmall?.copyWith(color: onDark.withValues(alpha: 0.7))),
-          ]),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FitText(v, style: theme.textTheme.titleLarge?.copyWith(color: onDark)),
+              Text(l, style: theme.textTheme.bodySmall?.copyWith(color: onDark.withValues(alpha: 0.7))),
+            ]),
+          ),
         );
 
     return Column(
