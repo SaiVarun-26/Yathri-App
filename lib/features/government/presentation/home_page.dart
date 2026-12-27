@@ -9,6 +9,7 @@ import '../domain/report_tables.dart';
 import '../providers/admin_providers.dart';
 import '../services/report_export.dart';
 import 'portal_theme.dart';
+import 'widgets/latest_trip_panel.dart';
 import 'widgets/portal_widgets.dart';
 
 /// Today at a glance. Always live and never filtered, so it means the same
@@ -30,6 +31,7 @@ class PortalHomePage extends ConsumerWidget {
     final region = ref.watch(regionProvider).config;
     final level = region.smallest;
     final tripsToday = ref.watch(areaTodayProvider(region.levels.length - 1));
+    final latest = ref.watch(recentSnapshotProvider).value?.latest;
 
     return PortalPage(name: 'home', children: [
       Text(DateFormat('EEEE d MMMM').format(now), style: theme.textTheme.headlineMedium),
@@ -37,7 +39,7 @@ class PortalHomePage extends ConsumerWidget {
       Text(
         now.hour == 0
             ? 'All trips so far today.'
-            : 'All trips so far today. Changes from yesterday cover the hours up to ${hourLabel(now.hour)}.',
+            : 'All trips so far today. Comparisons cover the hours up to ${hourLabel(now.hour)}.',
         style: theme.textTheme.bodySmall,
       ),
       const SizedBox(height: 14),
@@ -87,8 +89,36 @@ class PortalHomePage extends ConsumerWidget {
             label: 'CO₂ estimate',
             note: _change(sofar.co2Kg, before.co2Kg) ?? 'From average emissions per km',
           ),
+          PortalFigure(
+            value: today.hasData ? '${formatCount(context, today.km.round())} km' : '–',
+            label: 'Distance today',
+            note: _change(sofar.km, before.km),
+          ),
+          PortalFigure(
+            value: today.avgKm == null ? '–' : '${today.avgKm!.toStringAsFixed(1)} km',
+            label: 'Average trip distance',
+            note: _change(sofar.avgKm, before.avgKm),
+          ),
+          PortalFigure(
+            value: today.mainMode?.$1.label ?? '–',
+            label: 'Most used transport',
+            note: today.mainMode == null ? null : '${percentText(today.mainMode!.$2)} of trips today',
+          ),
+          PortalFigure(
+            value: overview.week == 0 ? 'Under 5' : formatCount(context, overview.week),
+            label: 'Trips in the last 7 days',
+            note: _change(overview.finishedWeek.toDouble(), overview.weekBefore.toDouble(), than: 'the 7 days before'),
+          ),
         ]),
       ),
+      if (latest != null) ...[
+        const PortalHeading(
+          'Latest incoming trip',
+          note: 'Checks that the citizen app is sending. A group of trips shows in the figures, charts and '
+              'map once it has 5.',
+        ),
+        LatestTripPanel(latest: latest),
+      ],
       const PortalHeading('Today and yesterday', note: 'Trips by the hour they started. The pale bars are yesterday.'),
       PortalPanel(
         child: HourChart(
@@ -122,11 +152,11 @@ class PortalHomePage extends ConsumerWidget {
   }
 
   /// "12% more than yesterday". Null when either side has too few trips.
-  static String? _change(double? now, double? before) {
+  static String? _change(double? now, double? before, {String than = 'yesterday'}) {
     if (now == null || before == null || now <= 0 || before <= 0) return null;
     final pct = ((now - before) / before * 100).round();
-    if (pct.abs() < 2) return 'Same as yesterday';
-    return '${pct.abs()}% ${pct > 0 ? 'more' : 'less'} than yesterday';
+    if (pct.abs() < 2) return 'Same as $than';
+    return '${pct.abs()}% ${pct > 0 ? 'more' : 'less'} than $than';
   }
 }
 

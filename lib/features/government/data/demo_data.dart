@@ -17,10 +17,11 @@ abstract final class DemoData {
     return now.hour >= 18 ? now : DateTime(now.year, now.month, now.day - 1, 18, 40);
   }
 
-  static List<AnonymousTripSummary> generate(Region region, {int days = 30, int seed = 7}) {
+  /// [now] is the moment the sample ends, by default [DemoData.now].
+  static List<AnonymousTripSummary> generate(Region region, {int days = 30, int seed = 7, DateTime? now}) {
     final count = 470 * days;
     final rnd = math.Random(seed);
-    final now = DemoData.now(region.config.clock);
+    now ??= DemoData.now(region.config.clock);
     final out = <AnonymousTripSummary>[];
 
     // The main cities, and one town for every area without one.

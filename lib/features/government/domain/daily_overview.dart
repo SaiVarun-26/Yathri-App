@@ -5,7 +5,8 @@ import 'area_traffic.dart';
 import 'region.dart';
 import 'travel_totals.dart';
 
-/// Today at a glance, set against the same hours of yesterday.
+/// Today at a glance, set against the same hours of yesterday, and the week
+/// against the one before.
 @immutable
 class DailyOverview {
   const DailyOverview({
@@ -17,6 +18,9 @@ class DailyOverview {
     required this.peakHour,
     required this.mostCongested,
     required this.lastDays,
+    required this.week,
+    required this.finishedWeek,
+    required this.weekBefore,
   });
 
   final TravelTotals today;
@@ -36,6 +40,14 @@ class DailyOverview {
   /// Trips on each of the last seven days, oldest first, today included.
   final List<(DateTime, int)> lastDays;
 
+  /// Trips in those seven days. 0 when under the privacy minimum.
+  final int week;
+
+  /// The same up to the last hour that has ended, and the seven days before
+  /// that up to the same hour.
+  final int finishedWeek;
+  final int weekBefore;
+
   factory DailyOverview.build(
     List<AnonymousTripSummary> trips,
     CongestionModel model,
@@ -52,12 +64,14 @@ class DailyOverview {
     final today = byDay[day(0)] ?? const [];
     final yesterday = byDay[day(1)] ?? const [];
 
+    int enough(int n) => n < minGroupSize ? 0 : n;
+
     List<int> hourly(List<AnonymousTripSummary> list) {
       final out = List<int>.filled(24, 0);
       for (final t in list) {
         out[t.hour]++;
       }
-      return [for (final n in out) n < minGroupSize ? 0 : n];
+      return out.map(enough).toList();
     }
 
     final hours = hourly(today);
@@ -75,6 +89,18 @@ class DailyOverview {
     TravelTotals ended(List<AnonymousTripSummary> list) =>
         TravelTotals.of([for (final t in list) if (t.hour < now.hour) t], model, minGroupSize: minGroupSize);
 
+    // Trips on the seven days ending [back] days ago. If [ended], the last of
+    // them counts only up to the current hour.
+    int weekTo(int back, {required bool ended}) {
+      var n = ended
+          ? (byDay[day(back)] ?? const []).where((t) => t.hour < now.hour).length
+          : byDay[day(back)]?.length ?? 0;
+      for (var d = back + 1; d < back + 7; d++) {
+        n += byDay[day(d)]?.length ?? 0;
+      }
+      return enough(n);
+    }
+
     return DailyOverview(
       today: TravelTotals.of(today, model, minGroupSize: minGroupSize),
       finished: ended(today),
@@ -85,11 +111,11 @@ class DailyOverview {
       mostCongested: worst,
       lastDays: [
         for (var back = 6; back >= 0; back--)
-          () {
-            final n = byDay[day(back)]?.length ?? 0;
-            return (day(back), n < minGroupSize ? 0 : n);
-          }(),
+          (day(back), enough(byDay[day(back)]?.length ?? 0)),
       ],
+      week: weekTo(0, ended: false),
+      finishedWeek: weekTo(0, ended: true),
+      weekBefore: weekTo(7, ended: true),
     );
   }
 }

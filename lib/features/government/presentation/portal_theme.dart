@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/area_traffic.dart';
+import '../domain/data_source.dart';
 
 /// Neutral, dense look for the Government portal. The only strong colour on
 /// screen is the data itself.
@@ -40,6 +41,12 @@ abstract final class PortalColors {
         CongestionLevel.moderate => const Color(0xFFB07A12),
         CongestionLevel.heavy => const Color(0xFFC4562B),
         CongestionLevel.severe => const Color(0xFF9B1C1C),
+      };
+
+  static Color live(LiveStatus status) => switch (status) {
+        LiveStatus.connected => const Color(0xFF2F7D4F),
+        LiveStatus.connecting || LiveStatus.waiting => const Color(0xFFD69A1E),
+        LiveStatus.offline || LiveStatus.refused => const Color(0xFFB3261E),
       };
 }
 

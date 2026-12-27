@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/presentation/mode_visuals.dart';
+import '../domain/data_source.dart';
 import '../domain/mobility_analytics.dart';
 import '../domain/region.dart';
 import '../providers/admin_providers.dart';
@@ -13,7 +14,9 @@ import 'analytics_page.dart';
 import 'home_page.dart';
 import 'portal_theme.dart';
 import 'traffic_map_page.dart';
+import 'widgets/data_source_controls.dart';
 import 'widgets/filter_bar.dart';
+import 'widgets/no_trips_yet.dart';
 import 'widgets/portal_widgets.dart';
 
 enum _Section {
@@ -41,13 +44,16 @@ enum _Section {
 /// Government mobility portal. Shipped as a separate entry point
 /// (`lib/admin_main.dart`) so none of this code is in the citizen app.
 class AdminDashboard extends ConsumerStatefulWidget {
-  const AdminDashboard({super.key, this.account, this.onLeave});
+  const AdminDashboard({super.key, this.account, this.onLeave, this.signedIn = true});
 
   /// Email of the signed-in officer, if any.
   final String? account;
 
-  /// Signs out, or leaves sample data.
+  /// Signs out or, when nobody is signed in, goes back to the sign-in page.
   final VoidCallback? onLeave;
+
+  /// False when exploring sample data without an account.
+  final bool signedIn;
 
   @override
   ConsumerState<AdminDashboard> createState() => _AdminDashboardState();
@@ -61,9 +67,11 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final demo = ref.watch(adminDemoModeProvider);
     final size = MediaQuery.sizeOf(context);
     final rail = size.width >= 720;
+    // The switch gets a row of its own where the title would be squeezed.
+    final wide = size.width >= MediaQuery.textScalerOf(context).scale(860);
+    final source = DataSourceSwitch(onSignIn: widget.signedIn ? null : widget.onLeave);
     final body = _section == _Section.advisories ? const AdvisoriesPage() : _analytics();
 
     return Scaffold(
@@ -81,12 +89,9 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          if (demo)
-            const Padding(
-              padding: EdgeInsets.only(right: 8),
-              child: Center(child: Pill('Sample data', color: Color(0xFF8E3A1B), background: Color(0xFFF6E2D6))),
-            ),
-          if (widget.onLeave != null) _AccountMenu(account: widget.account, demo: demo, onLeave: widget.onLeave!),
+          if (wide) ...[const DataSourceChip(), const SizedBox(width: 12), source, const SizedBox(width: 8)],
+          if (widget.onLeave != null)
+            _AccountMenu(account: widget.account, signedIn: widget.signedIn, onLeave: widget.onLeave!),
           const SizedBox(width: 8),
         ],
       ),
@@ -99,6 +104,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           ],
           Expanded(
             child: Column(children: [
+              if (!wide) _SourceRow(source),
               if (_section.filtered) const TrafficFilterBar(),
               Expanded(child: body),
               const _StatusBar(),
@@ -129,6 +135,24 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           ]),
         ),
       );
+    }
+    if (!summary.hasValue && ref.watch(liveStatusProvider) == LiveStatus.offline) {
+      return const Center(
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Icons.cloud_off_rounded,
+            title: 'Firebase cannot be reached',
+            message: 'Check your connection. Trips appear here by themselves once it is back.',
+          ),
+        ),
+      );
+    }
+    switch (ref.watch(noTripsYetProvider)) {
+      case null:
+        return const Center(child: CircularProgressIndicator());
+      case true:
+        return const NoTripsYet();
+      case false:
     }
     if (_section == _Section.home) {
       return PortalHomePage(
@@ -248,9 +272,9 @@ class _NavigationDrawer extends ConsumerWidget {
 }
 
 class _AccountMenu extends ConsumerWidget {
-  const _AccountMenu({required this.account, required this.demo, required this.onLeave});
+  const _AccountMenu({required this.account, required this.signedIn, required this.onLeave});
   final String? account;
-  final bool demo;
+  final bool signedIn;
   final VoidCallback onLeave;
 
   @override
@@ -260,8 +284,28 @@ class _AccountMenu extends ConsumerWidget {
         itemBuilder: (_) => [
           if (account != null)
             PopupMenuItem(enabled: false, child: Text('$account\n${ref.read(regionProvider).name}')),
-          PopupMenuItem(onTap: onLeave, child: Text(demo ? 'Leave sample data' : 'Sign out')),
+          PopupMenuItem(onTap: onLeave, child: Text(signedIn ? 'Sign out' : 'Leave sample data')),
         ],
+      );
+}
+
+/// The data source controls on screens too narrow for them in the title bar.
+class _SourceRow extends StatelessWidget {
+  const _SourceRow(this.source);
+  final Widget source;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: PortalColors.surface,
+          border: Border(bottom: BorderSide(color: PortalColors.line)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(children: [source, const SizedBox(width: 12), const DataSourceChip()]),
+        ),
       );
 }
 
@@ -272,19 +316,19 @@ class _StatusBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final demo = ref.watch(adminDemoModeProvider);
-    final online = ref.watch(portalConnectionProvider).value ?? false;
+    final status = ref.watch(liveStatusProvider);
     final snapshot = ref.watch(adminSnapshotProvider).value;
     final shown = ref.watch(filteredTripsProvider).value?.length;
 
-    final (label, colour) = demo
-        ? ('Sample data, not real trips', const Color(0xFFC4562B))
-        : online
-            ? ('Live', const Color(0xFF2F7D4F))
-            : ('Offline, reconnecting', const Color(0xFFB07A12));
+    final (label, colour) = switch (status) {
+      null => ('Sample data, not real trips', const Color(0xFFC4562B)),
+      LiveStatus.connected || LiveStatus.waiting => ('Live', PortalColors.live(LiveStatus.connected)),
+      LiveStatus.offline => ('Offline, reconnecting', PortalColors.live(status)),
+      LiveStatus.connecting || LiveStatus.refused => (status.label, PortalColors.live(status)),
+    };
     final notes = [
       if (shown != null) shown < 5 ? 'Under 5 trips match' : '${formatCount(context, shown)} trips match',
-      if (!demo && snapshot != null) 'Updated ${DateFormat('h:mm:ss a').format(snapshot.receivedAt)}',
+      if (status != null && snapshot != null) 'Updated ${DateFormat('h:mm:ss a').format(snapshot.receivedAt)}',
       if (snapshot?.truncated ?? false) 'Only the newest ${formatCount(context, snapshot!.trips.length)} trips are loaded',
       'Groups under 5 trips are hidden',
     ];
@@ -299,7 +343,7 @@ class _StatusBar extends ConsumerWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(children: [
-          Container(width: 8, height: 8, decoration: BoxDecoration(color: colour, shape: BoxShape.circle)),
+          StatusDot(colour),
           const SizedBox(width: 6),
           Text(label, style: theme.textTheme.bodySmall?.copyWith(color: PortalColors.ink, fontWeight: FontWeight.w600)),
           for (final n in notes) ...[

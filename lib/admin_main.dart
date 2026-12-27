@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/firebase/firebase_bootstrap.dart';
 import 'features/government/data/region_loader.dart';
+import 'features/government/domain/data_source.dart';
 import 'features/government/domain/portal_access.dart';
 import 'features/government/domain/region.dart';
 import 'features/government/domain/region_config.dart';
@@ -22,7 +23,7 @@ import 'features/government/regions/regions.dart';
 /// code ships in the citizen build.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(_Portal(firebaseReady: await FirebaseBootstrap.init()));
+  runApp(_Portal(firebaseReady: await FirebaseBootstrap.init(keepOffline: false)));
 }
 
 class _Portal extends StatefulWidget {
@@ -34,8 +35,8 @@ class _Portal extends StatefulWidget {
 }
 
 class _PortalState extends State<_Portal> {
-  /// Sample data appears only when someone asks for it, never as a silent
-  /// stand-in for a database that is not connected.
+  /// Sample data can be explored without an account. A signed-in officer
+  /// switches to it in the dashboard instead.
   bool _choosing = false;
   RegionConfig? _sample;
 
@@ -196,6 +197,8 @@ class _RegionDashboard extends StatefulWidget {
 
   final RegionConfig config;
   final String? account;
+
+  /// Nobody is signed in, so there is only sample data to see.
   final bool sample;
   final VoidCallback onLeave;
 
@@ -228,13 +231,13 @@ class _RegionDashboardState extends State<_RegionDashboard> {
             );
           }
           // Everything the dashboard holds lives in this scope, so nothing
-          // from one account, region or the sample can reach another.
+          // from one account or region can reach another.
           return ProviderScope(
             overrides: [
               regionProvider.overrideWithValue(region),
-              adminDemoModeProvider.overrideWithValue(widget.sample),
+              startSourceProvider.overrideWithValue(widget.sample ? DataSource.sample : DataSource.initial),
             ],
-            child: AdminDashboard(account: widget.account, onLeave: widget.onLeave),
+            child: AdminDashboard(account: widget.account, onLeave: widget.onLeave, signedIn: !widget.sample),
           );
         },
       );

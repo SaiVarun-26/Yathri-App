@@ -106,7 +106,7 @@ class AnalyticsPage extends ConsumerWidget {
         AsyncError() => PortalPanel(
             child: Row(children: [
               const Expanded(child: Text('Could not load the last 12 months.')),
-              TextButton(onPressed: () => ref.invalidate(monthlyTrendProvider), child: const Text('Try again')),
+              TextButton(onPressed: () => ref.invalidate(earlierTripsProvider), child: const Text('Try again')),
             ]),
           ),
         _ => const PortalPanel(child: LinearProgressIndicator()),
@@ -136,9 +136,14 @@ class _ExportBar extends ConsumerWidget {
     final now = ref.watch(portalHourProvider);
     final region = ref.watch(regionProvider);
     final areas = ref.watch(smallestAreasProvider);
+    final sample = ref.watch(adminDemoModeProvider);
     final filter = describeFilter(ref.watch(trafficFilterProvider), now);
     // An export waits for the monthly trend instead of leaving it out.
-    Future<List<(DateTime, TravelTotals)>> months() async => (await ref.read(monthlyTrendProvider.future)).months;
+    Future<List<(DateTime, TravelTotals)>> months() async {
+      if (!sample) await ref.read(earlierTripsProvider.future);
+      return ref.read(monthlyTrendProvider).requireValue.months;
+    }
+
     final tables = <String, FutureOr<ReportTable> Function()>{
       region.config.smallest.titleMany: () => ReportTables.areas(areas, region.config.smallest),
       'Hours of the day': () => ReportTables.hours(summary),
@@ -157,7 +162,7 @@ class _ExportBar extends ConsumerWidget {
           menuChildren: [
             for (final MapEntry(key: label, value: build) in tables.entries)
               MenuItemButton(
-                onPressed: () => _run(context, () async => ReportExport.csv(await build(), now)),
+                onPressed: () => _run(context, () async => ReportExport.csv(await build(), now, sample: sample)),
                 child: Text(label),
               ),
           ],
@@ -179,7 +184,7 @@ class _ExportBar extends ConsumerWidget {
               weekday: ref.read(weekSplitProvider).$1,
               weekend: ref.read(weekSplitProvider).$2,
               areas: areas,
-              sample: ref.read(adminDemoModeProvider),
+              sample: sample,
               months: await months(),
             )),
           ),

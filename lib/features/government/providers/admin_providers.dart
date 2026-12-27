@@ -9,8 +9,10 @@ import '../../alerts/domain/local_alert.dart';
 import '../data/demo_data.dart';
 import '../data/gov_trip_reader.dart';
 import '../domain/anonymous_trip_summary.dart';
-import '../domain/daily_overview.dart';
 import '../domain/area_traffic.dart';
+import '../domain/daily_overview.dart';
+import '../domain/data_source.dart';
+import '../domain/incoming_trip.dart';
 import '../domain/mobility_analytics.dart';
 import '../domain/region.dart';
 import '../domain/traffic_filter.dart';
@@ -21,18 +23,37 @@ import '../domain/travel_totals.dart';
 /// dashboard is open. Everything below reads from it.
 final regionProvider = Provider<Region>((ref) => throw StateError('Open the dashboard with a region'));
 
+/// What the dashboard opens on.
+final startSourceProvider = Provider<DataSource>((ref) => DataSource.initial);
+
+/// Live or sample data, as chosen with the switch at the top of the dashboard.
+final dataSourceProvider = NotifierProvider<DataSourceNotifier, DataSource>(DataSourceNotifier.new);
+
+class DataSourceNotifier extends Notifier<DataSource> {
+  @override
+  DataSource build() => ref.watch(startSourceProvider);
+
+  void choose(DataSource source) => state = source;
+}
+
 /// True when the portal is showing synthetic data instead of the backend.
-final adminDemoModeProvider = Provider<bool>((ref) => false);
+///
+/// Each source has providers of its own, and the ones below pick between them.
+/// So a figure is never made from both, and nothing of one is left on screen
+/// while the other loads. The live ones close their listeners as soon as they
+/// are not used, so sample data reads nothing from Firebase.
+final adminDemoModeProvider = Provider<bool>((ref) => ref.watch(dataSourceProvider) == DataSource.sample);
 
 /// The database behind the portal.
 final portalDatabaseProvider = Provider<FirebaseDatabase>((ref) => FirebaseDatabase.instance);
 
 /// The signed-in officer. Data providers watch this, so signing in as someone
 /// else always starts a fresh read instead of keeping the previous result.
-final adminUserProvider = StreamProvider<User?>((ref) {
-  if (ref.watch(adminDemoModeProvider)) return Stream.value(null);
-  return FirebaseAuth.instance.authStateChanges();
-});
+final adminUserProvider = StreamProvider.autoDispose<User?>((ref) => FirebaseAuth.instance.authStateChanges());
+
+/// The moment the sample ends. Fixed while the dashboard is open, so the
+/// sample's trips and its "today" always agree.
+final _sampleNowProvider = Provider<DateTime>((ref) => DemoData.now(ref.watch(regionProvider).config.clock));
 
 /// Local time in the region, to the hour. A portal left open on a wall must roll over to a
 /// new "today" by itself, even if no trip arrives at midnight.
@@ -42,7 +63,7 @@ class PortalHour extends Notifier<DateTime> {
   @override
   DateTime build() {
     final clock = ref.watch(regionProvider).config.clock;
-    if (ref.watch(adminDemoModeProvider)) return _toHour(DemoData.now(clock));
+    if (ref.watch(adminDemoModeProvider)) return _toHour(ref.watch(_sampleNowProvider));
     final timer = Timer.periodic(const Duration(seconds: 20), (_) => state = _toHour(clock.now()));
     ref.onDispose(timer.cancel);
     return _toHour(clock.now());
@@ -80,31 +101,60 @@ class SelectedAreaNotifier extends Notifier<Area?> {
 final selectedAreaProvider =
     NotifierProvider<SelectedAreaNotifier, Area?>(SelectedAreaNotifier.new);
 
-final _readerProvider = Provider<GovTripReader>(
+final _sampleTripsProvider = Provider<GovSnapshot>((ref) => GovSnapshot(
+      trips: DemoData.generate(ref.watch(regionProvider), now: ref.watch(_sampleNowProvider)),
+      receivedAt: DateTime.now(),
+    ));
+
+final _readerProvider = Provider.autoDispose<GovTripReader>(
   (ref) => GovTripReader(ref.watch(portalDatabaseProvider), ref.watch(regionProvider)),
 );
 
-/// The last 30 days, always live. Every preset and the Home page read this, so
-/// switching between them is instant.
-final recentSnapshotProvider = StreamProvider<GovSnapshot>((ref) {
-  if (ref.watch(adminDemoModeProvider)) {
-    return Stream.value(GovSnapshot(trips: DemoData.generate(ref.watch(regionProvider)), receivedAt: DateTime.now()));
-  }
+final _arrivalsProvider = Provider.autoDispose<ArrivalLog>((ref) => ArrivalLog());
+
+final _todayProvider = Provider<DateTime>(
+  (ref) => ref.watch(portalHourProvider.select((h) => DateTime(h.year, h.month, h.day))),
+);
+
+/// The first day of [recentSnapshotProvider].
+final _recentFromProvider = Provider<DateTime>((ref) => const TrafficFilter().range(ref.watch(_todayProvider)).$1);
+
+final _liveTripsProvider = StreamProvider.autoDispose<GovSnapshot>((ref) {
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
-  final today = ref.watch(portalHourProvider.select((h) => DateTime(h.year, h.month, h.day)));
-  return ref.watch(_readerProvider).watch(from: const TrafficFilter().range(today).$1);
+  return ref
+      .watch(_readerProvider)
+      .watch(from: ref.watch(_recentFromProvider), arrivals: ref.watch(_arrivalsProvider));
 });
 
-/// Trips for a custom range of dates, which may be older than 30 days.
-final _customSnapshotProvider = StreamProvider.family<GovSnapshot, (DateTime, DateTime)>((ref, dates) {
+/// The last 30 days, always live. Every preset and the Home page read this, so
+/// switching between them is instant.
+final recentSnapshotProvider = Provider<AsyncValue<GovSnapshot>>((ref) => ref.watch(adminDemoModeProvider)
+    ? AsyncData(ref.watch(_sampleTripsProvider))
+    : ref.watch(_liveTripsProvider));
+
+/// Live trips for a custom range of dates, which may be older than 30 days.
+final _liveRangeProvider = StreamProvider.autoDispose.family<GovSnapshot, (DateTime, DateTime)>((ref, dates) {
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
   return ref.watch(_readerProvider).watch(from: dates.$1, to: dates.$2);
 });
 
-/// Reads the trips again after an error.
+/// Whether the database holds any trip of this region, however old.
+final _anyTripProvider = FutureProvider.autoDispose<bool>((ref) => ref.watch(_readerProvider).hasAny());
+
+/// True when the region has never received a trip. Null until that is known.
+final noTripsYetProvider = Provider<bool?>((ref) {
+  if (ref.watch(adminDemoModeProvider)) return false;
+  final recent = ref.watch(recentSnapshotProvider.select((s) => s.value?.trips.isEmpty));
+  if (recent != true) return recent;
+  final any = ref.watch(_anyTripProvider);
+  return any.hasError ? false : any.value == null ? null : !any.value!;
+});
+
+/// Reads the live trips again.
 void reloadTrips(WidgetRef ref) => ref
-  ..invalidate(recentSnapshotProvider)
-  ..invalidate(_customSnapshotProvider);
+  ..invalidate(_liveTripsProvider)
+  ..invalidate(_liveRangeProvider)
+  ..invalidate(_anyTripProvider);
 
 /// The trips behind the current filter.
 final adminSnapshotProvider = Provider<AsyncValue<GovSnapshot>>((ref) {
@@ -113,7 +163,7 @@ final adminSnapshotProvider = Provider<AsyncValue<GovSnapshot>>((ref) {
   ));
   if (from == null || to == null || ref.watch(adminDemoModeProvider)) return ref.watch(recentSnapshotProvider);
   final dates = const TrafficFilter().withWindow(DateWindow.custom, from: from, to: to).range(from);
-  return ref.watch(_customSnapshotProvider(dates));
+  return ref.watch(_liveRangeProvider(dates));
 });
 
 /// Every trip loaded for the current filter, before it is applied.
@@ -245,25 +295,57 @@ final weekSplitProvider = Provider<(TravelTotals, TravelTotals)>((ref) {
   return (of(DayKind.weekday), of(DayKind.weekend));
 });
 
-/// The last twelve months. Loaded once, when the Analytics page is opened.
-final monthlyTrendProvider =
-    FutureProvider.autoDispose<({List<(DateTime, TravelTotals)> months, bool truncated})>((ref) async {
-  final today = ref.watch(portalHourProvider.select((h) => DateTime(h.year, h.month, h.day)));
-  final from = DateTime(today.year, today.month - 11);
-  final GovSnapshot year;
-  if (ref.watch(adminDemoModeProvider)) {
-    year = GovSnapshot(trips: DemoData.generate(ref.watch(regionProvider), days: today.difference(from).inDays + 1), receivedAt: today);
-  } else {
-    if (ref.watch(adminUserProvider).value == null) return (months: const <(DateTime, TravelTotals)>[], truncated: false);
-    year = await ref.watch(_readerProvider).load(from: from);
-  }
-  return (months: monthlyTotals(year.trips, CongestionModel.learn(year.trips)), truncated: year.truncated);
+typedef MonthlyTrend = ({List<(DateTime, TravelTotals)> months, bool truncated});
+
+/// The first of the last twelve months.
+final _trendFromProvider = Provider<DateTime>((ref) {
+  final today = ref.watch(_todayProvider);
+  return DateTime(today.year, today.month - 11);
 });
 
-/// True while connected, false while the connection is down.
-final portalConnectionProvider = StreamProvider<bool>((ref) {
-  if (ref.watch(adminDemoModeProvider)) return Stream.value(true);
-  return ref.watch(_readerProvider).connection();
+/// Live trips of the last twelve months from before [recentSnapshotProvider]
+/// begins. Read once, as they no longer change.
+final earlierTripsProvider = FutureProvider.autoDispose<GovSnapshot>((ref) async {
+  if (ref.watch(adminUserProvider).value == null) return GovSnapshot(trips: const [], receivedAt: DateTime.now());
+  return ref.watch(_readerProvider).load(from: ref.watch(_trendFromProvider), to: ref.watch(_recentFromProvider));
+});
+
+final _sampleTrendProvider = Provider<MonthlyTrend>((ref) {
+  final now = ref.watch(_sampleNowProvider);
+  final days = now.difference(ref.watch(_trendFromProvider)).inDays + 1;
+  final trips = DemoData.generate(ref.watch(regionProvider), days: days, now: now);
+  return (months: monthlyTotals(trips, CongestionModel.learn(trips)), truncated: false);
+});
+
+/// The last twelve months. The latest of them grow as trips arrive.
+final monthlyTrendProvider = Provider.autoDispose<AsyncValue<MonthlyTrend>>((ref) {
+  if (ref.watch(adminDemoModeProvider)) return AsyncData(ref.watch(_sampleTrendProvider));
+  final recent = ref.watch(recentSnapshotProvider).value;
+  if (recent == null) return const AsyncLoading();
+  return ref.watch(earlierTripsProvider).whenData((earlier) {
+    final trips = [...earlier.trips, ...recent.trips];
+    return (
+      months: monthlyTotals(trips, CongestionModel.learn(trips)),
+      truncated: earlier.truncated || recent.truncated,
+    );
+  });
+});
+
+final _linkProvider = StreamProvider.autoDispose<DatabaseLink>((ref) => ref.watch(_readerProvider).link());
+
+/// What the live feed is doing, from the database's own connection state and
+/// what it has answered. Null while showing sample data.
+final liveStatusProvider = Provider<LiveStatus?>((ref) {
+  if (ref.watch(adminDemoModeProvider)) return null;
+  final link = ref.watch(_linkProvider).value ?? DatabaseLink.connecting;
+  if (link == DatabaseLink.offline) return LiveStatus.offline;
+  if (ref.watch(recentSnapshotProvider.select((s) => s.hasError))) return LiveStatus.refused;
+  if (link == DatabaseLink.connecting) return LiveStatus.connecting;
+  return switch (ref.watch(noTripsYetProvider)) {
+    null => LiveStatus.connecting,
+    true => LiveStatus.waiting,
+    false => LiveStatus.connected,
+  };
 });
 
 // Public advisories -------------------------------------------------------
@@ -274,8 +356,10 @@ final advisoriesPublisherProvider = Provider<AlertsPublisher?>(
       : FirebaseAlertsRepository(ref.watch(portalDatabaseProvider), ref.watch(regionProvider).config),
 );
 
-final advisoriesProvider = StreamProvider<List<LocalAlert>>((ref) {
-  if (ref.watch(adminDemoModeProvider)) return Stream.value(const []);
+final _liveAdvisoriesProvider = StreamProvider.autoDispose<List<LocalAlert>>((ref) {
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
   return FirebaseAlertsRepository(ref.watch(portalDatabaseProvider), ref.watch(regionProvider).config).watch();
 });
+
+final advisoriesProvider = Provider.autoDispose<AsyncValue<List<LocalAlert>>>((ref) =>
+    ref.watch(adminDemoModeProvider) ? const AsyncData([]) : ref.watch(_liveAdvisoriesProvider));

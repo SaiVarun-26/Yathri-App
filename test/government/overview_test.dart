@@ -54,6 +54,31 @@ void main() {
     expect([for (final (_, n) in overview.lastDays) n], [0, 0, 0, 0, 0, 15, 11]);
   });
 
+  test('compares the last seven days with the seven before, up to the same hour', () {
+    final weeks = DailyOverview.build([
+      ...trips,
+      for (var i = 0; i < 2; i++) summary(at: at(21, 14)),
+      for (var i = 0; i < 7; i++) summary(at: at(14, 13)),
+      for (var i = 0; i < 6; i++) summary(at: at(14, 14)),
+      for (var i = 0; i < 5; i++) summary(at: at(8, 20)),
+      for (var i = 0; i < 9; i++) summary(at: at(7, 20)),
+    ], CongestionModel.learn(trips), now, region);
+    expect(weeks.week, 32);
+    expect([for (final (_, n) in weeks.lastDays) n].fold(0, (a, b) => a + b), 28, reason: 'a day of four is hidden');
+    expect(weeks.finishedWeek, 30, reason: 'the hour in progress waits');
+    expect(weeks.weekBefore, 12, reason: 'the 14th up to 2 pm and the 8th, not the 7th');
+  });
+
+  test('names the most used transport only with enough trips', () {
+    expect(overview.today.mainMode, (TransportMode.car, 1.0));
+    final mixed = TravelTotals.of([
+      for (var i = 0; i < 4; i++) summary(mode: TransportMode.bus),
+      for (var i = 0; i < 3; i++) summary(mode: TransportMode.car),
+    ], CongestionModel.learn(trips));
+    expect(mixed.trips, 7);
+    expect(mixed.mainMode, isNull);
+  });
+
   test('shows nothing for fewer than five trips', () {
     final few = TravelTotals.of(trips.take(4), CongestionModel.learn(trips));
     expect(few.hasData, isFalse);

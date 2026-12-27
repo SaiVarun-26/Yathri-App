@@ -95,6 +95,76 @@ class PortalFigures extends StatelessWidget {
       );
 }
 
+/// Choices side by side in one outline, of which one is on.
+class PortalSegments extends StatelessWidget {
+  const PortalSegments({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: PortalColors.line),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const SizedBox(height: 32, child: VerticalDivider(width: 1)),
+              children[i],
+            ],
+          ]),
+        ),
+      );
+}
+
+class PortalSegment extends StatelessWidget {
+  const PortalSegment({super.key, required this.label, required this.selected, required this.onTap, this.tooltip});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final option = Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? PortalColors.accent : PortalColors.surface,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 32),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: selected ? Colors.white : PortalColors.ink,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      height: 1.25,
+                    ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tip = tooltip;
+    return tip == null ? option : Tooltip(message: tip, child: option);
+  }
+}
+
+class StatusDot extends StatelessWidget {
+  const StatusDot(this.colour, {super.key});
+  final Color colour;
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: 8, height: 8, decoration: BoxDecoration(color: colour, shape: BoxShape.circle));
+}
+
 /// Congestion as a word with a colour, never colour alone.
 class CongestionTag extends StatelessWidget {
   const CongestionTag(this.level, {super.key});
@@ -104,7 +174,7 @@ class CongestionTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final colour = PortalColors.congestion(level);
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(width: 8, height: 8, decoration: BoxDecoration(color: colour, shape: BoxShape.circle)),
+      StatusDot(colour),
       const SizedBox(width: 6),
       Flexible(
         child: Text(

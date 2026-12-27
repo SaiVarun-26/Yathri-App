@@ -253,7 +253,8 @@ class _Ledger extends StatelessWidget {
         Text(
           'Why: many anonymous summaries together help plan buses, roads and parking. Each one goes only to the '
           'government of the region the trip started in, or ended in if it started elsewhere: ${Regions.names}. '
-          'Trips outside these are not sent.',
+          'Trips outside these are not sent. No time of arrival is stored, but a dashboard that is open when a '
+          'summary arrives shows when it did, for the latest one only.',
           style: theme.textTheme.bodySmall,
         ),
       ]),

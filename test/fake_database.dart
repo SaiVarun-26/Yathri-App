@@ -12,7 +12,16 @@ class FakeDatabase extends Fake implements FirebaseDatabase {
   /// Every write that reached the "server", for checking what was sent.
   final writes = <(String, Object?)>[];
 
-  bool online = true;
+  /// Paths being listened to at this moment.
+  final listening = <String>[];
+
+  bool _online = true;
+  bool get online => _online;
+  set online(bool value) {
+    _online = value;
+    _changes.add(null);
+  }
+
   int _pushed = 0;
 
   @override
@@ -99,9 +108,21 @@ class _Query extends Fake implements Query {
   Future<DataSnapshot> get() async => _Snapshot(_value());
 
   @override
-  Stream<DatabaseEvent> get onValue async* {
-    yield _Event(_value());
-    yield* db._changes.stream.map((_) => _Event(_value()));
+  Stream<DatabaseEvent> get onValue {
+    late final StreamController<DatabaseEvent> out;
+    StreamSubscription<void>? changes;
+    out = StreamController(
+      onListen: () {
+        db.listening.add(_path);
+        out.add(_Event(_value()));
+        changes = db._changes.stream.listen((_) => out.add(_Event(_value())));
+      },
+      onCancel: () {
+        db.listening.remove(_path);
+        return changes?.cancel();
+      },
+    );
+    return out.stream;
   }
 }
 

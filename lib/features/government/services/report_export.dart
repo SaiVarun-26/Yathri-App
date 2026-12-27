@@ -42,13 +42,15 @@ class ReportData {
 }
 
 abstract final class ReportExport {
-  static Future<void> csv(ReportTable table, DateTime when) =>
-      _save(utf8.encode(table.toCsv()), 'yathri-${table.name}-${_stamp(when)}.csv', 'text/csv');
+  static Future<void> csv(ReportTable table, DateTime when, {required bool sample}) =>
+      _save(utf8.encode(table.toCsv()), fileName(table.name, when, 'csv', sample: sample), 'text/csv');
 
   static Future<void> pdf(ReportData data) =>
-      _save(buildPdf(data), 'yathri-report-${_stamp(data.createdAt)}.pdf', 'application/pdf');
+      _save(buildPdf(data), fileName('report', data.createdAt, 'pdf', sample: data.sample), 'application/pdf');
 
-  static String _stamp(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
+  /// Sample exports say so in their name, as a table has nowhere else to.
+  static String fileName(String what, DateTime when, String extension, {required bool sample}) =>
+      'yathri-${sample ? 'SAMPLE-' : ''}$what-${DateFormat('yyyy-MM-dd').format(when)}.$extension';
 
   static Future<void> _save(Uint8List bytes, String name, String type) async {
     final file = XFile.fromData(bytes, name: name, mimeType: type);

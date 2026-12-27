@@ -15,6 +15,12 @@ import 'package:yathri/features/government/services/report_export.dart';
 import '../fixtures.dart';
 
 void main() {
+  test('an export of sample data says so in its file name', () {
+    final day = DateTime(2026, 12, 27);
+    expect(ReportExport.fileName('districts', day, 'csv', sample: true), 'yathri-SAMPLE-districts-2026-12-27.csv');
+    expect(ReportExport.fileName('districts', day, 'csv', sample: false), 'yathri-districts-2026-12-27.csv');
+  });
+
   late Region region;
   setUpAll(() async => region = await loadRegion(tamilNadu));
 
