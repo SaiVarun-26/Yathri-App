@@ -90,9 +90,9 @@ abstract final class ReportExport {
     final t = d.totals;
     final figures = [
       (t.hasData ? d.region.count(t.trips) : 'Under 5', 'Trips'),
-      ('${d.region.count(t.km.round())} km', 'Distance travelled'),
+      (d.region.distance(t.km), 'Distance travelled'),
       (minutesText(t.avgMinutes), 'Average trip'),
-      (t.speedKmh == null ? '–' : '${t.speedKmh!.round()} km/h', 'Average road speed'),
+      (t.speedKmh == null ? '–' : d.region.speed(t.speedKmh!), 'Average road speed'),
       (percentText(t.delay, plus: true), 'Extra travel time'),
       (d.summary.peakHours.isEmpty ? '–' : d.summary.peakHours.map(hourLabel).join(', '), 'Peak hours'),
       (percentText(t.publicShare), 'Public transport'),
@@ -131,21 +131,21 @@ abstract final class ReportExport {
     y += 6;
 
     heading('Weekdays and weekends');
-    y = _table(pdf, y, const ['', ..._columns], [
+    y = _table(pdf, y, ['', ..._columns(d.region.units)], [
       ['Monday to Friday', ..._row(d.region, d.weekday)],
       ['Saturday and Sunday', ..._row(d.region, d.weekend)],
     ]);
 
     if (d.months.length > 1) {
       heading('Monthly trend');
-      y = _table(pdf, y, const ['Month', ..._columns], [
+      y = _table(pdf, y, ['Month', ..._columns(d.region.units)], [
         for (final (month, totals) in d.months) [DateFormat('MMM y').format(month), ..._row(d.region, totals)],
       ]);
     }
 
     heading('${level.titleMany}, busiest first');
     final shown = d.areas.where((x) => x.hasData).toList();
-    y = _table(pdf, y, [level.title, ..._columns], [
+    y = _table(pdf, y, [level.title, ..._columns(d.region.units)], [
       for (final x in shown) [x.area.name, ..._row(d.region, x.totals)],
     ]);
     if (shown.length < d.areas.length) {
@@ -161,15 +161,16 @@ abstract final class ReportExport {
     return (pdf..footers()).save(title: '${d.region.name} mobility report');
   }
 
-  static const _columns = ['Trips', 'Avg km', 'Avg min', 'Road km/h', 'Extra time', 'Public', 'CO₂'];
+  static List<String> _columns(Units u) =>
+      ['Trips', 'Avg ${u.distance}', 'Avg min', 'Road ${u.speed}', 'Extra time', 'Public', 'CO₂'];
 
   static List<String> _row(RegionConfig region, TravelTotals t) => !t.hasData
       ? const ['Under 5', '–', '–', '–', '–', '–', '–']
       : [
           region.count(t.trips),
-          t.avgKm!.toStringAsFixed(1),
+          region.units.of(t.avgKm!).toStringAsFixed(1),
           t.avgMinutes == null ? '–' : '${t.avgMinutes!.round()}',
-          t.speedKmh == null ? '–' : '${t.speedKmh!.round()}',
+          t.speedKmh == null ? '–' : '${region.units.of(t.speedKmh!).round()}',
           percentText(t.delay, plus: true),
           percentText(t.publicShare),
           co2Text(t.co2Kg),

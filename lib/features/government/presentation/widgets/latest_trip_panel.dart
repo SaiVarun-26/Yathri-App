@@ -26,7 +26,7 @@ class LatestTripPanel extends ConsumerWidget {
       'Origin zone': region.nameOf(trip.originZone),
       'Destination zone': region.nameOf(trip.destinationZone),
       'Transport mode': trip.mode.label,
-      'Distance': '${trip.distanceKm.toStringAsFixed(1)} km',
+      'Distance': region.config.distance(trip.distanceKm, exact: true),
       'Duration': trip.durationMinutes == 0 ? 'Under 5 min' : '${trip.durationMinutes} min',
       'Region': region.name,
       'Upload status': 'Received and counted',

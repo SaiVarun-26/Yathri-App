@@ -27,6 +27,9 @@ abstract final class RegionLoader {
         return region;
       });
 
+  /// Drops every map from memory.
+  static void forget() => _loading.clear();
+
   static Future<Region> _read(RegionConfig config) async =>
       Region.parse(config, await readRegionFile(config.geoJson));
 

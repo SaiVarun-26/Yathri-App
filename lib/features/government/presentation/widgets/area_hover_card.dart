@@ -124,7 +124,7 @@ class AreaSummary extends StatelessWidget {
       else ...[
         row('Trips for these filters', value(formatCount(context, t.trips))),
         row('Congestion', CongestionTag(t.level)),
-        row('Average speed', value(t.avgSpeedKmh == null ? 'Too few trips' : '${t.avgSpeedKmh!.round()} km/h')),
+        row('Average speed', value(t.avgSpeedKmh == null ? 'Too few trips' : regionConfigOf(context).speed(t.avgSpeedKmh!))),
         row('Average travel time', value(minutesText(t.avgMinutes))),
         row('Peak hour', value(peakHourText(t.peakHour))),
         row('Population movement', value(movementText(context, t))),

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:yathri/features/government/data/region_loader.dart';
 import 'package:yathri/features/government/domain/anonymous_trip_summary.dart';
+import 'package:yathri/features/government/domain/officer.dart';
 import 'package:yathri/features/government/domain/region.dart';
 import 'package:yathri/features/government/domain/region_config.dart';
 import 'package:yathri/features/trips/domain/track_point.dart';
@@ -24,6 +25,14 @@ Future<Region> loadRegion(RegionConfig config) {
   useRegionFiles();
   return RegionLoader.load(config);
 }
+
+Officer officer([Set<Permission> permissions = const {...Permission.values}]) => Officer(
+      name: 'S. Kumar',
+      government: 'Tamil Nadu Transport Authority',
+      country: 'India',
+      region: 'Tamil Nadu',
+      permissions: permissions,
+    );
 
 AnonymousTripSummary summary({
   Zone? from,

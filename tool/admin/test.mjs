@@ -1,25 +1,50 @@
 // Checks the admin tools without touching Firebase: npm test
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { regionOfZone, regions } from '../regions/regions.mjs';
+import { regionId, regionOfZone, regions } from '../regions/regions.mjs';
 import { plan } from './move-trips.mjs';
-import { claimsFor, parse } from './set-admin.mjs';
+import { claimsFor, parse, PERMISSIONS, READING } from './officers.mjs';
+import { demoAccounts } from './seed-demo.mjs';
 
-test('an account gets one place, and only one that exists', () => {
-  assert.deepEqual(parse(['a@b.in', '--country', 'India', '--state', 'Tamil Nadu']), { email: 'a@b.in', country: 'India', state: 'Tamil Nadu' });
-  assert.deepEqual(parse(['a@b.lk', '--country', 'Sri Lanka']), { email: 'a@b.lk', country: 'Sri Lanka' });
-  assert.deepEqual(parse(['a@b.lk', '--remove']), { email: 'a@b.lk', remove: true });
-  assert.throws(() => parse(['a@b.in', '--country', 'India']), /No region "india"/);
-  assert.throws(() => parse(['a@b.in', '--country', 'India', '--state', 'Kerala']), /Tamil Nadu \(india_tamil-nadu\), Sri Lanka/);
-  for (const args of [[], ['a@b.in'], ['a@b.in', '--state', 'Tamil Nadu'], ['a@b.in', '--country'], ['a@b.in', '--country', '--state', 'x'], ['a@b.in', '--remove', 'x']])
+const add = (...rest) => parse(['add', 'a@b.in', '--name', 'A. B', '--government', 'Transport', ...rest]);
+
+test('an account gets one region, and only one that exists', () => {
+  assert.deepEqual(add('--country', 'India', '--region', 'Tamil Nadu'), {
+    action: 'add', email: 'a@b.in', name: 'A. B', government: 'Transport', country: 'India', region: 'Tamil Nadu', permissions: READING,
+  });
+  assert.equal(add('--country', 'Sri Lanka', '--region', 'national').region, 'national');
+  assert.deepEqual(parse(['remove', 'a@b.lk']), { action: 'remove', email: 'a@b.lk' });
+  assert.deepEqual(parse(['list']), { action: 'list' });
+  assert.throws(() => add('--country', 'India', '--region', 'National'), /No region "india"/);
+  assert.throws(() => add('--country', 'India', '--region', 'Kerala'), /Tamil Nadu \(india_tamil-nadu\), Sri Lanka/);
+  for (const args of [[], ['add'], ['add', 'a@b.in'], ['remove'], ['remove', 'a@b.in', 'x'], ['list', 'x'], ['drop', 'a@b.in']])
     assert.throws(() => parse(args), /Usage/, args.join(' '));
+  for (const rest of [['--country', 'India'], ['--country', '--region', 'x'], ['--country', 'India', '--region', 'Tamil Nadu', '--state', 'x']])
+    assert.throws(() => add(...rest), /Usage/, rest.join(' '));
 });
 
-test('changing the place leaves nothing of the old one', () => {
-  const india = claimsFor({ country: 'India', state: 'Tamil Nadu' }, { admin: true, other: 1 });
-  assert.deepEqual(india, { other: 1, role: 'government_admin', country: 'India', state: 'Tamil Nadu' });
-  assert.deepEqual(claimsFor({ country: 'Sri Lanka' }, india), { other: 1, role: 'government_admin', country: 'Sri Lanka' });
-  assert.deepEqual(claimsFor({ remove: true }, india), { other: 1 });
+test('permissions are only what was asked for', () => {
+  const place = ['--country', 'India', '--region', 'Tamil Nadu'];
+  assert.deepEqual(add(...place, '--can-publish').permissions, PERMISSIONS);
+  assert.deepEqual(add(...place, '--permissions', 'dashboard.read, heatmap.read').permissions, ['dashboard.read', 'heatmap.read']);
+  assert.throws(() => add(...place, '--permissions', 'dashboard.read,everything'), /Unknown permission: everything/);
+  assert.throws(() => add(...place, '--permissions', 'heatmap.read'), /dashboard\.read/);
+  assert.ok(PERMISSIONS.length <= 8, 'the database rules look at the first eight');
+});
+
+test('changing the region leaves nothing of the old one', () => {
+  const officer = (country, region) => ({ government: 'G', country, region, permissions: READING });
+  const india = claimsFor(officer('India', 'Tamil Nadu'), { admin: true, state: 'x', other: 1 });
+  assert.deepEqual(india, { other: 1, role: 'government', country: 'India', region: 'Tamil Nadu', displayName: 'G', permissions: READING });
+  assert.deepEqual(claimsFor(officer('Sri Lanka', 'national'), india), { other: 1, role: 'government', country: 'Sri Lanka', region: 'National', displayName: 'G', permissions: READING });
+  assert.deepEqual(claimsFor(null, india), { other: 1 });
+});
+
+test('demo accounts are valid and carry no password', () => {
+  const raw = readFileSync(new URL('demo-accounts.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(raw, /password/i);
+  assert.deepEqual(demoAccounts().map((a) => regionId(a.country, a.region)), ['india_tamil-nadu', 'sri-lanka']);
 });
 
 test('zones are placed as the app places them', () => {

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../trips/presentation/mode_visuals.dart';
 import '../domain/area_traffic.dart';
 import '../domain/mobility_analytics.dart';
+import '../domain/region_config.dart';
 import '../domain/report_tables.dart';
 import '../domain/travel_totals.dart';
 import '../providers/admin_providers.dart';
@@ -36,13 +37,13 @@ class AnalyticsPage extends ConsumerWidget {
         child: PortalFigures(minWidth: 150, children: [
           PortalFigure(value: formatCount(context, totals.trips), label: 'Trips'),
           PortalFigure(
-            value: '${formatCount(context, totals.km.round())} km',
+            value: region.distance(totals.km),
             label: 'Distance travelled',
-            note: totals.avgKm == null ? null : '${totals.avgKm!.toStringAsFixed(1)} km a trip',
+            note: totals.avgKm == null ? null : '${region.distance(totals.avgKm!, exact: true)} a trip',
           ),
           PortalFigure(value: minutesText(totals.avgMinutes), label: 'Average duration'),
           PortalFigure(
-            value: totals.speedKmh == null ? '–' : '${totals.speedKmh!.round()} km/h',
+            value: totals.speedKmh == null ? '–' : region.speed(totals.speedKmh!),
             label: 'Average road speed',
           ),
           PortalFigure(
@@ -145,10 +146,10 @@ class _ExportBar extends ConsumerWidget {
     }
 
     final tables = <String, FutureOr<ReportTable> Function()>{
-      region.config.smallest.titleMany: () => ReportTables.areas(areas, region.config.smallest),
+      region.config.smallest.titleMany: () => ReportTables.areas(areas, region.config),
       'Hours of the day': () => ReportTables.hours(summary),
       'Days': () => ReportTables.days(summary),
-      'Months': () async => ReportTables.months(await months()),
+      'Months': () async => ReportTables.months(await months(), region.config),
       'Mode split': () => ReportTables.modes(summary),
       'Origin and destination': () => ReportTables.flows(summary, region),
     };
@@ -198,14 +199,14 @@ class _ExportBar extends ConsumerWidget {
 }
 
 /// One row of totals per group, scrolling sideways when it does not fit.
-class _TotalsTable extends StatelessWidget {
+class _TotalsTable extends ConsumerWidget {
   const _TotalsTable({required this.name, required this.first, required this.rows});
   final String name;
   final String first;
   final List<(String, TravelTotals)> rows;
 
   @override
-  Widget build(BuildContext context) => _WideTable(
+  Widget build(BuildContext context, WidgetRef ref) => _WideTable(
         name: name,
         table: DataTable(
           columnSpacing: 24,
@@ -219,19 +220,19 @@ class _TotalsTable extends StatelessWidget {
           ],
           rows: [
             for (final (label, totals) in rows)
-              DataRow(cells: [DataCell(Text(label)), for (final v in _cells(context, totals)) DataCell(Text(v))]),
+              DataRow(cells: [DataCell(Text(label)), for (final v in _cells(ref.watch(regionProvider).config, totals)) DataCell(Text(v))]),
           ],
         ),
       );
 }
 
-const _columns = ['Trips', 'Average km', 'Average time', 'Road speed', 'Extra time', 'Public transport', 'CO₂'];
+const _columns = ['Trips', 'Average distance', 'Average time', 'Road speed', 'Extra time', 'Public transport', 'CO₂'];
 
-List<String> _cells(BuildContext context, TravelTotals t) => [
-      t.hasData ? formatCount(context, t.trips) : 'Under 5',
-      t.avgKm?.toStringAsFixed(1) ?? '–',
+List<String> _cells(RegionConfig region, TravelTotals t) => [
+      t.hasData ? region.count(t.trips) : 'Under 5',
+      t.avgKm == null ? '–' : region.distance(t.avgKm!, exact: true),
       minutesText(t.avgMinutes),
-      t.speedKmh == null ? '–' : '${t.speedKmh!.round()} km/h',
+      t.speedKmh == null ? '–' : region.speed(t.speedKmh!),
       percentText(t.delay, plus: true),
       percentText(t.publicShare),
       co2Text(t.co2Kg),
@@ -314,7 +315,7 @@ class _AreaTableState extends ConsumerState<_AreaTable> {
           for (final a in areas)
             DataRow(cells: [
               DataCell(Text(a.area.name)),
-              for (final v in _cells(context, a.totals)) DataCell(Text(v)),
+              for (final v in _cells(ref.watch(regionProvider).config, a.totals)) DataCell(Text(v)),
             ]),
         ],
       ),

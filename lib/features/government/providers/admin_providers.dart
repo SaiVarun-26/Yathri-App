@@ -14,6 +14,7 @@ import '../domain/daily_overview.dart';
 import '../domain/data_source.dart';
 import '../domain/incoming_trip.dart';
 import '../domain/mobility_analytics.dart';
+import '../domain/officer.dart';
 import '../domain/region.dart';
 import '../domain/traffic_filter.dart';
 import '../domain/travel_totals.dart';
@@ -22,6 +23,9 @@ import '../domain/travel_totals.dart';
 /// path. Set once, from the signed-in account's claims, for as long as the
 /// dashboard is open. Everything below reads from it.
 final regionProvider = Provider<Region>((ref) => throw StateError('Open the dashboard with a region'));
+
+/// The signed-in officer. Set from the account's claims, like the region.
+final officerProvider = Provider<Officer>((ref) => throw StateError('Open the dashboard with an officer'));
 
 /// What the dashboard opens on.
 final startSourceProvider = Provider<DataSource>((ref) => DataSource.initial);
@@ -47,9 +51,12 @@ final adminDemoModeProvider = Provider<bool>((ref) => ref.watch(dataSourceProvid
 /// The database behind the portal.
 final portalDatabaseProvider = Provider<FirebaseDatabase>((ref) => FirebaseDatabase.instance);
 
-/// The signed-in officer. Data providers watch this, so signing in as someone
+final portalAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
+
+/// The signed-in account. Data providers watch this, so signing in as someone
 /// else always starts a fresh read instead of keeping the previous result.
-final adminUserProvider = StreamProvider.autoDispose<User?>((ref) => FirebaseAuth.instance.authStateChanges());
+final adminUserProvider =
+    StreamProvider.autoDispose<User?>((ref) => ref.watch(portalAuthProvider).authStateChanges());
 
 /// The moment the sample ends. Fixed while the dashboard is open, so the
 /// sample's trips and its "today" always agree.
@@ -350,8 +357,9 @@ final liveStatusProvider = Provider<LiveStatus?>((ref) {
 
 // Public advisories -------------------------------------------------------
 
+/// Null when viewing sample data, or when the officer may only read notices.
 final advisoriesPublisherProvider = Provider<AlertsPublisher?>(
-  (ref) => ref.watch(adminDemoModeProvider)
+  (ref) => ref.watch(adminDemoModeProvider) || !ref.watch(officerProvider).can(Permission.advisoriesWrite)
       ? null
       : FirebaseAlertsRepository(ref.watch(portalDatabaseProvider), ref.watch(regionProvider).config),
 );

@@ -153,6 +153,7 @@ Users can see
 
 A separate web portal gives planners anonymous mobility analytics, live from the Realtime Database. One dashboard serves every government: the signed-in account decides which region's map and trips it opens. Tamil Nadu and Sri Lanka are set up today.
 
+- **Accounts**: officers sign in with Firebase. Their account decides the region, the pages they see and whether they may publish notices
 - **Live or sample data**: one switch in the title bar, with a chip that shows whether the live feed is connected
 - **Home**: today's trips and distance, district coverage, congestion index, average speed, distance and duration, peak hour, most used transport, most congested district and CO₂, with most compared with the same finished hours of yesterday, and the last 7 days with the 7 before
 - **Map**: the region's areas, coloured by trips or congestion. Hover one for its trips, congestion, average speed and peak hour; click it to zoom in one level, down to a 1 km heatmap
@@ -283,14 +284,16 @@ flutter run
 flutter run -d chrome -t lib/admin_main.dart
 ```
 
-Sign in with a government account (see [Firebase Setup](#-firebase-setup)) to see that government's dashboard. To explore either region without an account, choose sample data on the sign-in page.
+Sign in with a government account (see [Firebase Setup](#-firebase-setup)). There is no other way in, and nothing about any account is built into the portal.
+
+The header shows the officer, government, region, country, role and environment. A development build says **Development** and a release build **Production**. For a test site, build with `--dart-define=YATHRI_ENVIRONMENT=staging`.
 
 ### Live and sample data
 
 The switch at the top right chooses where every figure, chart and map comes from:
 
 - **Live Data** reads `regions/{id}/trips` in the Realtime Database and listens for more. A trip a phone shares appears on the open page within about three seconds, without a refresh. Nothing is made up: with no trips, the dashboard says so.
-- **Sample Data** uses generated trips, is labelled on screen and in exported files, and reads nothing from Firebase.
+- **Sample Data** uses generated trips for the officer's own region, is labelled on screen and in exported files, and reads nothing from Firebase.
 
 The two are never mixed. Each has its own providers in `admin_providers.dart`, and switching drops the other's figures and closes its listeners.
 
@@ -308,7 +311,7 @@ The chip beside the switch follows the database's own connection state:
 | Waiting for first trip… | Connected, but this region has never received a trip |
 | Connecting… | Not connected yet. Becomes offline after 8 seconds |
 | Firebase Offline | No connection. The last figures stay, and the rest catch up once it is back |
-| Live Data Refused | The database rules turned the account down. Deploy the rules, and give the account its region |
+| Live Data Refused | The database rules turned the account down. Deploy the rules, and check the account's profile |
 
 ### Check that phones are getting through
 
@@ -334,7 +337,10 @@ npm test
 
 cd ../admin
 npm test
+npm run test:login
 ```
+
+The last one signs in for real, against Firebase's Auth emulator on your computer, and checks what each account may read. It needs no Firebase project.
 
 ## Build a release
 
@@ -386,21 +392,25 @@ firebase deploy --only database
 
 The rules accept only rounded, anonymous summaries, filed under a region. App builds older than these rules cannot share trips until they are updated.
 
-3. Give a government account access to its region
-
-Add the officer under **Authentication > Users** in the Firebase console, then name the region the account belongs to:
+3. Create government accounts
 
 ```bash
 cd tool/admin
 npm install
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
-node set-admin.mjs officer@tn.example.gov.in --country "India" --state "Tamil Nadu"
-node set-admin.mjs officer@example.gov.lk --country "Sri Lanka"
+node officers.mjs add s.kumar@tn.example.gov.in --name "S. Kumar" --government "Tamil Nadu Transport Authority" --country "India" --region "Tamil Nadu"
+node officers.mjs add n.perera@example.gov.lk --name "N. Perera" --government "Sri Lanka Transport Authority" --country "Sri Lanka" --region "National"
 ```
 
-In Windows PowerShell, set the variable with `$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"`. Use `--remove` instead of a place to take access away. Never commit the service account key.
+In Windows PowerShell, set the variable with `$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"`. The key comes from **Project settings > Service accounts**. Never commit it.
 
-Accounts from before regions, which only had an `admin` claim, need this once: that claim no longer opens anything.
+For a new account the tool prints a link where the officer chooses a password, so nobody else ever knows it. Run it again to change an officer's region or permissions. `remove <email>` takes the access away and `list` shows every government account.
+
+Officers can read the dashboard, the analysis pages and the map. Add `--can-publish` for one who may also publish public notices.
+
+Accounts from earlier versions, with an `admin` claim or the role `government_admin`, open nothing until they are added this way.
+
+For a demonstration, `node seed-demo.mjs` creates the accounts in `demo-accounts.json`. Set `DEMO_PASSWORD` to choose their password, or each gets a random one, printed once. They read the same trips as real officers, so remove them with `node seed-demo.mjs --remove` before real trips arrive.
 
 4. Move earlier trips (only if the project has any at `gov/trips`)
 
@@ -422,37 +432,66 @@ One dashboard, one codebase, any number of governments. Everything that differs 
 
 ## Role-based access
 
-An account's role and place are Firebase custom claims. Only the project's administrator can set them, with `tool/admin/set-admin.mjs`.
+An officer's profile is stored as Firebase custom claims, which only the project's administrator can write, with `tool/admin/officers.mjs`:
 
 ```json
-{ "role": "government_admin", "country": "India", "state": "Tamil Nadu" }
-{ "role": "government_admin", "country": "Sri Lanka" }
+{
+  "role": "government",
+  "country": "India",
+  "region": "Tamil Nadu",
+  "displayName": "Tamil Nadu Transport Authority",
+  "permissions": ["dashboard.read", "analytics.read", "heatmap.read"]
+}
 ```
 
-After sign-in the portal reads the claims, works out the region, loads that region's map and opens its trips. There is no region switch. An account without the role, or for a place that is not set up, gets a page that says so. If the claims change while the portal is open, it follows them when Firebase next renews the sign-in, within an hour.
+A government that covers a whole country has the region `National`. The officer's own name is the account's display name.
 
-| Claims | Region id |
+It is not kept at `users/{uid}`, because every account can write there: that is where a citizen's private backup goes. Someone could have made themselves an officer.
+
+**Signing in**
+
+1. Firebase Authentication checks the email and password.
+2. The portal fetches a new token and reads the profile from it.
+3. The role must be `government`, with a country, a region and `dashboard.read`.
+4. The country and region give the region's config, map and data path, and its dashboard opens.
+
+An account without the role or the permission, or for a place that is not set up, gets a page that says so. If the profile changes while the portal is open, the portal follows it when Firebase next renews the sign-in, within an hour.
+
+**Signing out** first takes the dashboard down, with its listeners, its providers and every trip in memory, then ends the Firebase session and returns to the sign-in page.
+
+| Permission | Allows | Checked by |
+|---|---|---|
+| `dashboard.read` | Opening the portal and reading the region's trips | Database rules and portal |
+| `analytics.read` | Analytics, Flows, Transit, Actions and exports | Portal |
+| `heatmap.read` | Map | Portal |
+| `advisories.write` | Publishing and withdrawing public notices | Database rules and portal |
+
+The middle two choose which pages an officer sees. They do not hide any data, since every page is drawn from the same trips.
+
+| Country and region | Region id |
 |---|---|
-| Sri Lanka | `sri-lanka` |
+| Sri Lanka, National | `sri-lanka` |
 | India, Tamil Nadu | `india_tamil-nadu` |
 
-The id is the country and state in lower case, with spaces as hyphens. The portal (`RegionConfig.idFor`), the database rules and the admin tools all work it out the same way.
+The id is the country and region in lower case, with spaces as hyphens. `National` adds nothing. The portal (`RegionConfig.idFor`), the database rules and the admin tools all work it out the same way.
 
 ## Region configuration
 
-Each file in `lib/features/government/regions/` describes one region:
+No page asks which region it is showing. Each file in `lib/features/government/regions/` describes one region:
 
 | Field | Purpose |
 |---|---|
-| `country`, `state` | Matched against the account's claims. Leave `state` out for a whole country |
+| `country`, `region` | Matched against the account's profile. `RegionConfig.national` for a whole country |
 | `geoJson` | The region's map in `assets/regions/`: boundaries, areas, towns, labels and label points |
 | `levels` | The geography from largest to smallest, such as province then district. Each click on the map goes one level down |
 | `bounds`, `defaultZoom` | What the map frames, and where it starts |
 | `clock` | Time zone, so "8 am" is 8 am there. Whole and half hours from UTC are supported |
-| `numberLocale` | 1,23,456 or 123,456 |
+| `locale` | How numbers are written: 1,23,456 or 123,456 |
+| `units` | Kilometres or miles, for every distance, speed and export |
+| `currency` | Shown in the account menu. No figure on the dashboard is an amount of money |
 | `advisoryExample` | The hint in the advisory form |
 
-The Firebase data path, `regions/{id}`, follows from the country and state.
+The Firebase data path, `regions/{id}`, follows from the country and region. The dashboard's text is in English.
 
 ## Adding a government region
 
@@ -489,7 +528,7 @@ A trip goes to one government only: the region it started in or, if it started o
 
 ## Security model
 
-- **Database rules** decide what can be read. `regions/{id}/trips` opens only to a `government_admin` whose country and state give exactly that id. No account can read `regions/` as a whole, and a country account cannot read a state's data.
+- **Database rules** decide what can be read. `regions/{id}/trips` opens only to the role `government` with `dashboard.read`, and only if the account's country and region give exactly that id. Publishing a notice needs `advisories.write` as well. No account can read `regions/` as a whole, and a national account cannot read a state's data.
 - **The portal** asks only for its own region's path, ignores any record that neither starts nor ends in the region, and keeps each account in a separate scope, so nothing carries over from one sign-in to the next.
 - **Advisories** can be posted and withdrawn only by the region's own accounts. They are public, so any phone can read them. Each phone reads every region's and shows those for where it is, so the server is never told where that is.
 - **Taking access away** ends the sign-in. A page that is already open can keep reading for up to an hour, until its token runs out.

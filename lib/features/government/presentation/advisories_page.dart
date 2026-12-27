@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../alerts/domain/local_alert.dart';
+import '../domain/officer.dart';
 import '../providers/admin_providers.dart';
 import 'portal_theme.dart';
 import 'widgets/portal_widgets.dart';
@@ -32,8 +33,9 @@ class AdvisoriesPage extends ConsumerWidget {
         for (final a in active) ...[_ActiveAdvisory(alert: a), const SizedBox(height: 8)],
     ]);
 
+    final writes = ref.watch(officerProvider).can(Permission.advisoriesWrite);
     return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth >= 860;
+      final wide = writes && box.maxWidth >= 860;
       final side = box.maxWidth > 1180 ? (box.maxWidth - 1140) / 2 : 20.0;
       return SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(side, 20, side, 32),
@@ -44,9 +46,13 @@ class AdvisoriesPage extends ConsumerWidget {
                 Expanded(child: list),
               ])
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const _Composer(),
-                const SizedBox(height: 24),
+                if (writes) ...const [_Composer(), SizedBox(height: 24)],
                 list,
+                if (!writes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text('Your account can read notices but not publish them.', style: theme.textTheme.bodySmall),
+                  ),
               ]),
       );
     });

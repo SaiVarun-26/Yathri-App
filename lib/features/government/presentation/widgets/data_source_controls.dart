@@ -8,11 +8,7 @@ import 'portal_widgets.dart';
 
 /// The switch between live and sample data.
 class DataSourceSwitch extends ConsumerWidget {
-  const DataSourceSwitch({super.key, this.onSignIn});
-
-  /// Opens the sign-in page. Set when nobody is signed in, as live data then
-  /// needs an account first.
-  final VoidCallback? onSignIn;
+  const DataSourceSwitch({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,13 +22,10 @@ class DataSourceSwitch extends ConsumerWidget {
             label: source.label,
             selected: source == chosen,
             tooltip: switch (source) {
-              DataSource.live when onSignIn != null => 'Sign in to see live data',
               DataSource.live => 'Trips from the citizen app, as they arrive',
               DataSource.sample => 'Made-up trips, to explore the dashboard',
             },
-            onTap: () => source == DataSource.live && onSignIn != null
-                ? onSignIn!()
-                : ref.read(dataSourceProvider.notifier).choose(source),
+            onTap: () => ref.read(dataSourceProvider.notifier).choose(source),
           ),
       ]),
     );

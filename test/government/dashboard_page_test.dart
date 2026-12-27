@@ -28,7 +28,7 @@ void main() {
     db = FakeDatabase();
   });
 
-  Future<void> open(WidgetTester tester, {bool signedIn = true, VoidCallback? onLeave}) async {
+  Future<void> open(WidgetTester tester) async {
     tester.view
       ..physicalSize = const Size(1440, 2400)
       ..devicePixelRatio = 1;
@@ -36,13 +36,14 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         startSourceProvider.overrideWithValue(DataSource.sample),
+        officerProvider.overrideWithValue(officer()),
         regionProvider.overrideWithValue(region),
         portalDatabaseProvider.overrideWithValue(db),
         adminUserProvider.overrideWith((ref) => Stream.value(_Officer())),
       ],
       child: MaterialApp(
         theme: PortalTheme.data,
-        home: AdminDashboard(signedIn: signedIn, onLeave: onLeave),
+        home: AdminDashboard(onSignOut: () {}),
       ),
     ));
     await tester.pump();
@@ -102,17 +103,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Viewing Sample Data'), findsOneWidget);
     expect(find.text('68 km'), findsNothing);
-    expect(db.listening, isEmpty);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('live data asks for an account first', (tester) async {
-    var left = false;
-    await open(tester, signedIn: false, onLeave: () => left = true);
-    await tester.tap(find.text('Live Data'));
-    await tester.pump();
-    expect(left, isTrue);
-    expect(find.text('Viewing Sample Data'), findsOneWidget);
     expect(db.listening, isEmpty);
     await tester.pumpWidget(const SizedBox());
   });

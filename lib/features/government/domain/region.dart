@@ -263,7 +263,7 @@ class Region {
                 : (this.name, smallest.first.lat, smallest.first.lng);
         final km = _km(zone.centerLat, zone.centerLng, lat, lng);
         if (km < 1) return '$name centre';
-        return '$name, ${km.round()} km ${_compass(lat, lng, zone)}';
+        return '$name, ${config.distance(km)} ${_compass(lat, lng, zone)}';
       });
 
   static String _compass(double lat, double lng, Zone zone) {

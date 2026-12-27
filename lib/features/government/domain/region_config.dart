@@ -22,6 +22,30 @@ class AreaLevel {
   static String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
 }
 
+/// How a region measures distance and speed.
+enum Units {
+  metric('km', 'km/h', 1, 'Kilometres'),
+  imperial('mi', 'mph', 0.621371, 'Miles');
+
+  const Units(this.distance, this.speed, this._perKm, this.label);
+  final String distance;
+  final String speed;
+  final double _perKm;
+  final String label;
+
+  double of(num km) => km * _perKm;
+}
+
+/// The money used in a region.
+@immutable
+class Currency {
+  const Currency(this.code, this.symbol);
+
+  /// ISO 4217, such as "INR".
+  final String code;
+  final String symbol;
+}
+
 /// Everything that differs between one government client and the next.
 ///
 /// The portal reads the rest of itself from here, so a new client is a new
@@ -31,21 +55,26 @@ class AreaLevel {
 class RegionConfig {
   const RegionConfig({
     required this.country,
-    this.state,
+    required this.region,
     required this.geoJson,
     required this.levels,
     required this.bounds,
     required this.defaultZoom,
     required this.clock,
-    required this.numberLocale,
+    required this.locale,
+    required this.currency,
+    this.units = Units.metric,
     required this.advisoryExample,
   });
+
+  /// The [region] of a client that is a whole country.
+  static const national = 'National';
 
   /// As written in the account's claims.
   final String country;
 
-  /// The state or province, or null when the client is a whole country.
-  final String? state;
+  /// The state or province, or [national]. Also as written in the claims.
+  final String region;
 
   /// Boundaries, labels and towns, built by tool/regions.
   final String geoJson;
@@ -62,16 +91,19 @@ class RegionConfig {
 
   final LocalClock clock;
 
-  /// How large numbers are grouped: 1,23,456 or 123,456.
-  final String numberLocale;
+  /// How numbers are written: "en_IN" gives 1,23,456 and "en" 123,456.
+  final String locale;
+
+  final Currency currency;
+  final Units units;
 
   /// Shown as a hint in the advisory form.
   final String advisoryExample;
 
-  String get name => state ?? country;
+  String get name => region == national ? country : region;
 
   /// "india_tamil-nadu" or "sri-lanka".
-  String get id => idFor(country, state);
+  String get id => idFor(country, region);
 
   /// Where this client's data lives. Nothing else is stored under it, and no
   /// other client's account can read it.
@@ -79,7 +111,16 @@ class RegionConfig {
 
   AreaLevel get smallest => levels.last;
 
-  String count(int n) => NumberFormat.decimalPattern(numberLocale).format(n);
+  String count(int n) => NumberFormat.decimalPattern(locale).format(n);
+
+  /// "1,234 km", or "8.5 km" with [exact].
+  String distance(double km, {bool exact = false}) {
+    final value = units.of(km);
+    return '${exact ? value.toStringAsFixed(1) : count(value.round())} ${units.distance}';
+  }
+
+  /// "34 km/h".
+  String speed(double kmh) => '${units.of(kmh).round()} ${units.speed}';
 
   /// Quick test before the full boundary is loaded.
   bool mayContain(Zone zone) {
@@ -98,8 +139,8 @@ class RegionConfig {
 
   /// database.rules.json works out the same id from an account's claims.
   /// Change one and the other must follow.
-  static String idFor(String country, String? state) =>
-      state == null ? _slug(country) : '${_slug(country)}_${_slug(state)}';
+  static String idFor(String country, String region) =>
+      region == national ? _slug(country) : '${_slug(country)}_${_slug(region)}';
 
   static String _slug(String name) => name.toLowerCase().replaceAll(' ', '-');
 }

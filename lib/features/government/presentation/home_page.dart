@@ -16,7 +16,9 @@ import 'widgets/portal_widgets.dart';
 /// thing whoever is looking at it.
 class PortalHomePage extends ConsumerWidget {
   const PortalHomePage({super.key, required this.onOpenArea});
-  final ValueChanged<Area> onOpenArea;
+
+  /// Opens an area on the map. Null for an officer without the map.
+  final ValueChanged<Area>? onOpenArea;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -64,7 +66,7 @@ class PortalHomePage extends ConsumerWidget {
                 : 'Road trips take ${(today.delay! * 100).round()}% longer than on a clear road',
           ),
           PortalFigure(
-            value: today.speedKmh == null ? '–' : '${today.speedKmh!.round()} km/h',
+            value: today.speedKmh == null ? '–' : region.speed(today.speedKmh!),
             label: 'Average travel speed',
             note: _change(sofar.speedKmh, before.speedKmh) ?? 'On the road, door to door',
           ),
@@ -87,15 +89,15 @@ class PortalHomePage extends ConsumerWidget {
           PortalFigure(
             value: co2Text(today.co2Kg),
             label: 'CO₂ estimate',
-            note: _change(sofar.co2Kg, before.co2Kg) ?? 'From average emissions per km',
+            note: _change(sofar.co2Kg, before.co2Kg) ?? 'From average emissions by distance',
           ),
           PortalFigure(
-            value: today.hasData ? '${formatCount(context, today.km.round())} km' : '–',
+            value: today.hasData ? region.distance(today.km) : '–',
             label: 'Distance today',
             note: _change(sofar.km, before.km),
           ),
           PortalFigure(
-            value: today.avgKm == null ? '–' : '${today.avgKm!.toStringAsFixed(1)} km',
+            value: today.avgKm == null ? '–' : region.distance(today.avgKm!, exact: true),
             label: 'Average trip distance',
             note: _change(sofar.avgKm, before.avgKm),
           ),
@@ -143,7 +145,10 @@ class PortalHomePage extends ConsumerWidget {
           ],
         ),
       ),
-      PortalHeading('Busiest ${level.many} today', note: 'Select one to see its heatmap.'),
+      PortalHeading(
+        'Busiest ${level.many} today',
+        note: onOpenArea == null ? null : 'Select one to see its heatmap.',
+      ),
       PortalPanel(
         padding: EdgeInsets.zero,
         child: _Busiest(today: tripsToday, level: level, onOpen: onOpenArea),
@@ -164,7 +169,7 @@ class _Busiest extends StatelessWidget {
   const _Busiest({required this.today, required this.level, required this.onOpen});
   final Map<Area, int> today;
   final AreaLevel level;
-  final ValueChanged<Area> onOpen;
+  final ValueChanged<Area>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -182,7 +187,7 @@ class _Busiest extends StatelessWidget {
     return Column(children: [
       for (final e in top.take(6))
         InkWell(
-          onTap: () => onOpen(e.key),
+          onTap: onOpen == null ? null : () => onOpen!(e.key),
           child: Container(
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -191,8 +196,10 @@ class _Busiest extends StatelessWidget {
               Expanded(child: Text(e.key.name, style: theme.textTheme.titleMedium)),
               const SizedBox(width: 12),
               Text('${formatCount(context, e.value)} trips', style: theme.textTheme.labelLarge),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, size: 18, color: PortalColors.inkMuted),
+              if (onOpen != null) ...const [
+                SizedBox(width: 4),
+                Icon(Icons.chevron_right_rounded, size: 18, color: PortalColors.inkMuted),
+              ],
             ]),
           ),
         ),

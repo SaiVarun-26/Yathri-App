@@ -39,7 +39,7 @@ void main() {
     ];
     final districts = ReportTables.areas(
       AreaTrafficBuilder.build(trips, CongestionModel.learn(trips), region),
-      region.config.smallest,
+      region.config,
     );
     expect(districts.name, 'districts');
     expect(districts.columns.first, 'District');

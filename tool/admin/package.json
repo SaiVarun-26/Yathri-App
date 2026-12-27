@@ -1,12 +1,13 @@
 {
   "name": "yathri-admin-tool",
   "private": true,
-  "description": "Grants or removes access to the Government portal.",
+  "description": "Creates and removes accounts for the Government portal.",
   "type": "module",
   "dependencies": {
     "firebase-admin": "^13.0.0"
   },
   "scripts": {
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs",
+    "test:login": "npx --yes firebase-tools emulators:exec --only auth --project demo-yathri \"node --test login.test.mjs\""
   }
 }

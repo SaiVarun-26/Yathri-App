@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/area_traffic.dart';
+import '../../domain/region_config.dart';
 import '../../providers/admin_providers.dart';
 import '../portal_theme.dart';
 
@@ -271,8 +272,11 @@ class PortalBars extends StatelessWidget {
 }
 
 /// "1,23,456" or "123,456", as numbers are written in the region.
-String formatCount(BuildContext context, int n) =>
-    ProviderScope.containerOf(context, listen: false).read(regionProvider).config.count(n);
+String formatCount(BuildContext context, int n) => regionConfigOf(context).count(n);
+
+/// The region's settings, which are fixed while its dashboard is open.
+RegionConfig regionConfigOf(BuildContext context) =>
+    ProviderScope.containerOf(context, listen: false).read(regionProvider).config;
 
 /// Trips by hour of day. Labels sit in their own row, each wide enough for
 /// three bars, so they never wrap however narrow the chart gets.

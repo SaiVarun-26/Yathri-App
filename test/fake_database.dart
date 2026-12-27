@@ -12,6 +12,9 @@ class FakeDatabase extends Fake implements FirebaseDatabase {
   /// Every write that reached the "server", for checking what was sent.
   final writes = <(String, Object?)>[];
 
+  /// Every path anyone has asked for.
+  final asked = <String>{};
+
   /// Paths being listened to at this moment.
   final listening = <String>[];
 
@@ -25,7 +28,10 @@ class FakeDatabase extends Fake implements FirebaseDatabase {
   int _pushed = 0;
 
   @override
-  DatabaseReference ref([String? path]) => _Ref(this, path ?? '');
+  DatabaseReference ref([String? path]) {
+    asked.add(path ?? '');
+    return _Ref(this, path ?? '');
+  }
 
   Object? read(String path) {
     if (path == '.info/connected') return online;

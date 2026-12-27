@@ -87,7 +87,7 @@ class _OverviewPanel extends ConsumerWidget {
             const SizedBox(height: 16),
             PortalFigures(minWidth: 124, children: [
               PortalFigure(value: trips.length < 5 ? 'Under 5' : formatCount(context, trips.length), label: 'Trips'),
-              PortalFigure(value: speed == null ? '–' : '${speed.round()} km/h', label: 'Average road speed'),
+              PortalFigure(value: speed == null ? '–' : region.config.speed(speed), label: 'Average road speed'),
               PortalFigure(
                 value: delay == null ? '–' : '+${(delay * 100).round()}%',
                 label: 'Extra travel time',
@@ -153,7 +153,7 @@ class _AreaRow extends ConsumerWidget {
               Text('${formatCount(context, t.trips)} trips', style: theme.textTheme.labelLarge),
               const SizedBox(height: 2),
               Text(
-                t.avgSpeedKmh == null ? 'Speed not known' : '${t.avgSpeedKmh!.round()} km/h',
+                t.avgSpeedKmh == null ? 'Speed not known' : regionConfigOf(context).speed(t.avgSpeedKmh!),
                 style: theme.textTheme.bodySmall,
               ),
             ]),
@@ -198,7 +198,7 @@ class _AreaPanel extends ConsumerWidget {
           PortalFigures(minWidth: 124, children: [
             PortalFigure(value: formatCount(context, t.trips), label: 'Trips'),
             PortalFigure(
-              value: t.avgSpeedKmh == null ? '–' : '${t.avgSpeedKmh!.round()} km/h',
+              value: t.avgSpeedKmh == null ? '–' : region.config.speed(t.avgSpeedKmh!),
               label: 'Average road speed',
             ),
             PortalFigure(

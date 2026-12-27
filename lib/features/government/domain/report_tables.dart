@@ -37,36 +37,38 @@ abstract final class ReportTables {
   static num? _round(double? v, [int digits = 1]) => v == null ? null : num.parse(v.toStringAsFixed(digits));
   static num? _percent(double? v) => v == null ? null : (v * 100).round();
 
-  static const _totals = [
-    'Trips',
-    'Distance km',
-    'Average trip km',
-    'Average trip minutes',
-    'Average road speed km/h',
-    'Extra travel time %',
-    'Public transport %',
-    'CO2 estimate kg',
-  ];
+  static List<String> _totals(Units u) => [
+        'Trips',
+        'Distance ${u.distance}',
+        'Average trip ${u.distance}',
+        'Average trip minutes',
+        'Average road speed ${u.speed}',
+        'Extra travel time %',
+        'Public transport %',
+        'CO2 estimate kg',
+      ];
 
-  static List<Object?> _row(TravelTotals t) => [
+  static num? _measure(double? km, Units u) => km == null ? null : _round(u.of(km));
+
+  static List<Object?> _row(TravelTotals t, Units u) => [
         t.hasData ? t.trips : null,
-        t.hasData ? _round(t.km) : null,
-        _round(t.avgKm),
+        t.hasData ? _measure(t.km, u) : null,
+        _measure(t.avgKm, u),
         _round(t.avgMinutes),
-        _round(t.speedKmh),
+        _measure(t.speedKmh, u),
         _percent(t.delay),
         _percent(t.publicShare),
         t.hasData ? _round(t.co2Kg) : null,
       ];
 
-  static ReportTable areas(List<AreaTraffic> all, AreaLevel level) => ReportTable(level.many, [
-        level.title,
-        ..._totals,
+  static ReportTable areas(List<AreaTraffic> all, RegionConfig region) => ReportTable(region.smallest.many, [
+        region.smallest.title,
+        ..._totals(region.units),
         'Congestion',
         'Trips in',
         'Trips out',
       ], [
-        for (final a in all) [a.area.name, ..._row(a.totals), a.level?.label, a.inbound, a.outbound],
+        for (final a in all) [a.area.name, ..._row(a.totals, region.units), a.level?.label, a.inbound, a.outbound],
       ]);
 
   static ReportTable hours(MobilitySummary s) => ReportTable('hours', const [
@@ -91,14 +93,14 @@ abstract final class ReportTables {
           [e.key.label, _round(e.value * 100)],
       ]);
 
-  static ReportTable flows(MobilitySummary s, Region region) => ReportTable('origin-destination', const [
+  static ReportTable flows(MobilitySummary s, Region region) => ReportTable('origin-destination', [
         'Origin area',
         'Destination area',
         'Origin zone',
         'Destination zone',
         'Trips',
         'Main transport',
-        'Average km',
+        'Average ${region.config.units.distance}',
       ], [
         for (final p in s.topOd)
           [
@@ -108,15 +110,15 @@ abstract final class ReportTables {
             p.destination.id,
             p.trips,
             p.dominantMode.label,
-            _round(p.avgKm),
+            _measure(p.avgKm, region.config.units),
           ],
       ]);
 
-  static ReportTable months(List<(DateTime, TravelTotals)> all) => ReportTable('months', const [
+  static ReportTable months(List<(DateTime, TravelTotals)> all, RegionConfig region) => ReportTable('months', [
         'Month',
-        ..._totals,
+        ..._totals(region.units),
       ], [
-        for (final (month, totals) in all) [DateFormat('yyyy-MM').format(month), ..._row(totals)],
+        for (final (month, totals) in all) [DateFormat('yyyy-MM').format(month), ..._row(totals, region.units)],
       ]);
 }
 

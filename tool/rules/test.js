@@ -20,8 +20,9 @@ const db = targaryen.database(
 
 const account = (uid, claims) => ({ uid, token: claims, ...claims });
 const citizen = { uid: 'u1', provider: 'anonymous', token: {} };
-const officer = (country, state) =>
-  account('gov', { role: 'government_admin', country, ...(state && { state }) });
+const reading = ['dashboard.read', 'analytics.read', 'heatmap.read'];
+const officer = (country, region = 'National', permissions = [...reading, 'advisories.write']) =>
+  account('gov', { role: 'government', country, region, displayName: 'Transport Authority', permissions });
 const tamilNadu = officer('India', 'Tamil Nadu');
 const sriLanka = officer('Sri Lanka');
 
@@ -60,7 +61,7 @@ check('Sri Lanka cannot read Tamil Nadu', false, read(sriLanka, `${TN}/trips`));
 check('nor one record of it', false, read(sriLanka, `${TN}/trips/${taken}`));
 check('nobody reads every region', false, read(tamilNadu, '/regions'));
 check('nor a whole region with its future data', false, read(tamilNadu, TN));
-check('capitals in a claim do not matter', true, read(officer('SRI LANKA'), `${LK}/trips`));
+check('capitals in a claim do not matter', true, read(officer('SRI LANKA', 'national'), `${LK}/trips`));
 check('all of India cannot read one state', false, read(officer('India'), `${TN}/trips`));
 check('a state cannot read its country', false, read(officer('Sri Lanka', 'Western'), `${LK}/trips`));
 check('a later client is separate without new rules', true, read(officer('India', 'Kerala'), '/regions/india_kerala/trips'));
@@ -70,8 +71,19 @@ check('citizen cannot read trips', false, read(citizen, `${TN}/trips`));
 check('signed-out cannot read trips', false, read(null, `${TN}/trips`));
 check('a place without the role is not enough', false, read(account('x', { country: 'Sri Lanka' }), `${LK}/trips`));
 check('nor another role', false, read(account('x', { role: 'citizen', country: 'Sri Lanka' }), `${LK}/trips`));
-check('nor the role without a place', false, read(account('x', { role: 'government_admin' }), `${LK}/trips`));
-check('the old admin claim opens nothing', false, read(account('x', { admin: true }), `${TN}/trips`));
+check('nor the role without a place', false, read(account('x', { role: 'government', permissions: reading }), `${LK}/trips`));
+check('nor a country without a region', false, read(account('x', { role: 'government', country: 'Sri Lanka', permissions: reading }), `${LK}/trips`));
+check('the earlier admin claims open nothing', false, read(account('x', { admin: true }), `${TN}/trips`));
+check('nor the earlier role', false, read(account('x', { role: 'government_admin', country: 'Sri Lanka', region: 'National', permissions: reading }), `${LK}/trips`));
+
+console.log('Permissions');
+const only = (...permissions) => officer('Sri Lanka', 'National', permissions);
+check('dashboard.read is enough to read trips', true, read(only('dashboard.read'), `${LK}/trips`));
+check('wherever it is in the list', true, read(only('a', 'b', 'c', 'd', 'e', 'f', 'g', 'dashboard.read'), `${LK}/trips`));
+check('no permissions, no trips', false, read(only(), `${LK}/trips`));
+check('nor with other permissions only', false, read(only('analytics.read', 'heatmap.read', 'advisories.write'), `${LK}/trips`));
+check('nor without the list', false, read(account('x', { role: 'government', country: 'Sri Lanka', region: 'National' }), `${LK}/trips`));
+check('a citizen cannot use the claims of a profile they wrote themselves', false, read({ ...citizen, role: 'government', country: 'Sri Lanka', region: 'National', permissions: reading }, `${LK}/trips`));
 check('an officer cannot read the old shared list', false, read(tamilNadu, '/gov/trips'));
 
 console.log('Public notices');
@@ -80,6 +92,8 @@ check('officer posts at home', true, write(tamilNadu, `${TN}/alerts/a1`, alert))
 check('officer cannot post elsewhere', false, write(tamilNadu, `${LK}/alerts/a1`, alert));
 check('officer withdraws at home', true, write(sriLanka, `${LK}/alerts/a1`, null));
 check('officer cannot withdraw elsewhere', false, write(sriLanka, `${TN}/alerts/a1`, null));
+check('an officer who may only read cannot post', false, write(officer('India', 'Tamil Nadu', reading), `${TN}/alerts/a1`, alert));
+check('nor withdraw', false, write(officer('Sri Lanka', 'National', reading), `${LK}/alerts/a1`, null));
 check('citizen cannot post', false, write(citizen, `${TN}/alerts/a1`, alert));
 check('citizen reads notices', true, read(citizen, `${TN}/alerts`));
 

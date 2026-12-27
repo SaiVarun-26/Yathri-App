@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yathri/core/utils/local_clock.dart';
 import 'package:yathri/features/government/data/region_loader.dart';
-import 'package:yathri/features/government/domain/portal_access.dart';
+import 'package:yathri/features/government/domain/officer.dart';
+import 'package:yathri/features/government/domain/portal_environment.dart';
 import 'package:yathri/features/government/domain/region.dart';
 import 'package:yathri/features/government/domain/region_config.dart';
+import 'package:yathri/features/government/domain/report_tables.dart';
 import 'package:yathri/features/government/regions/regions.dart';
 import 'package:yathri/features/government/regions/sri_lanka.dart';
 import 'package:yathri/features/government/regions/tamil_nadu.dart';
@@ -141,37 +143,83 @@ void main() {
     });
   });
 
+  test('distances and speeds are written in the region\'s units', () {
+    expect(tamilNadu.distance(1234.4), '1,234 km');
+    expect(tamilNadu.distance(8.46, exact: true), '8.5 km');
+    expect(sriLanka.speed(34.4), '34 km/h');
+    const miles = RegionConfig(
+      country: 'Elsewhere',
+      region: RegionConfig.national,
+      geoJson: '',
+      levels: [],
+      bounds: (south: 0, west: 0, north: 1, east: 1),
+      defaultZoom: 7,
+      clock: LocalClock(Duration.zero, 'local time'),
+      locale: 'en',
+      currency: Currency('XXX', '¤'),
+      units: Units.imperial,
+      advisoryExample: '',
+    );
+    expect(miles.distance(100), '62 mi');
+    expect(miles.speed(100), '62 mph');
+    expect(ReportTables.months(const [], miles).columns, contains('Average road speed mph'));
+  });
+
   group('an account opens', () {
-    PortalAccess access(Map<String, dynamic>? claims) => PortalAccess.of(claims);
+    const reading = ['dashboard.read', 'analytics.read', 'heatmap.read'];
+    Map<String, dynamic> claims(Object? country, Object? region, [Object? permissions = reading]) =>
+        {'role': 'government', 'country': country, 'region': region, 'displayName': 'Transport Authority', 'permissions': permissions};
+    RegionConfig? region(PortalAccess access) => access is Granted ? access.region : null;
 
     test('the one region its claims name', () {
-      expect(access({'role': 'government_admin', 'country': 'India', 'state': 'Tamil Nadu'}).region, tamilNadu);
-      expect(access({'role': 'government_admin', 'country': 'Sri Lanka'}).region, sriLanka);
-      expect(access({'role': 'government_admin', 'country': 'sri lanka'}).region, sriLanka);
+      expect(region(PortalAccess.of(claims('India', 'Tamil Nadu'))), tamilNadu);
+      expect(region(PortalAccess.of(claims('Sri Lanka', 'National'))), sriLanka);
+      expect(region(PortalAccess.of(claims('sri lanka', 'national'))), sriLanka);
     });
 
-    test('nothing without a government role and a place', () {
-      for (final claims in [
+    test('with the profile Firebase holds', () {
+      final access = PortalAccess.of(claims('India', 'Tamil Nadu'), name: 'S. Kumar', email: 'k@tn.example') as Granted;
+      final o = access.officer;
+      expect((o.name, o.government, o.country, o.region), ('S. Kumar', 'Transport Authority', 'India', 'Tamil Nadu'));
+      expect([for (final p in Permission.values) if (o.can(p)) p.claim], reading);
+      expect((PortalAccess.of(claims('India', 'Tamil Nadu'), email: 'k@tn.example') as Granted).officer.name, 'k@tn.example');
+    });
+
+    test('nothing without a government role and a complete place', () {
+      for (final c in [
         null,
         <String, dynamic>{},
         {'admin': true}, // how access was marked before regions
-        {'country': 'Sri Lanka'},
-        {'role': 'citizen', 'country': 'Sri Lanka'},
-        {'role': 'government_admin'},
-        {'role': 'government_admin', 'state': 'Tamil Nadu'},
-        {'role': 'government_admin', 'country': 'India', 'state': 7},
+        {...claims('Sri Lanka', 'National'), 'role': 'citizen'},
+        {...claims('Sri Lanka', 'National'), 'role': 'government_admin'},
+        {...claims('Sri Lanka', 'National')}..remove('role'),
+        claims('Sri Lanka', null),
+        claims(null, 'Tamil Nadu'),
+        claims('India', 7),
+        claims('India', ' '),
       ]) {
-        expect(access(claims).region, isNull, reason: '$claims');
-        expect(access(claims).place, isNull, reason: '$claims');
+        expect(PortalAccess.of(c), isA<NotGovernment>(), reason: '$c');
+      }
+    });
+
+    test('nothing without permission to read the dashboard', () {
+      for (final p in [null, <String>[], ['heatmap.read'], 'dashboard.read', {'dashboard.read': true}]) {
+        expect(PortalAccess.of(claims('Sri Lanka', 'National', p)), isA<NotPermitted>(), reason: '$p');
       }
     });
 
     test('nothing for a place without a dashboard, and says which', () {
-      final kerala = access({'role': 'government_admin', 'country': 'India', 'state': 'Kerala'});
-      expect((kerala.region, kerala.place), (null, 'Kerala, India'));
-      final india = access({'role': 'government_admin', 'country': 'India'});
-      expect((india.region, india.place), (null, 'India'), reason: 'a country is not each of its states');
-      expect(access({'role': 'government_admin', 'country': 'Sri Lanka', 'state': 'Western'}).region, isNull);
+      String place(PortalAccess access) => (access as NotSetUp).officer.place;
+      expect(place(PortalAccess.of(claims('India', 'Kerala'))), 'Kerala, India');
+      expect(place(PortalAccess.of(claims('India', 'National'))), 'India', reason: 'a country is not each of its states');
+      expect(PortalAccess.of(claims('Sri Lanka', 'Western')), isA<NotSetUp>());
+    });
+
+    test('and says which installation it is', () {
+      expect(PortalEnvironment.choose('', release: true), PortalEnvironment.production);
+      expect(PortalEnvironment.choose('', release: false), PortalEnvironment.development);
+      expect(PortalEnvironment.choose('staging', release: true), PortalEnvironment.staging);
+      expect(() => PortalEnvironment.choose('prod', release: true), throwsArgumentError);
     });
   });
 
@@ -186,12 +234,14 @@ void main() {
   test('a map that fails to load can be tried again', () async {
     const broken = RegionConfig(
       country: 'Nowhere',
+      region: RegionConfig.national,
       geoJson: 'assets/regions/nowhere.geojson',
       levels: [AreaLevel('district', 'districts')],
       bounds: (south: 0, west: 0, north: 1, east: 1),
       defaultZoom: 7,
       clock: LocalClock(Duration.zero, 'local time'),
-      numberLocale: 'en',
+      locale: 'en',
+      currency: Currency('XXX', '¤'),
       advisoryExample: '',
     );
     addTearDown(useRegionFiles);

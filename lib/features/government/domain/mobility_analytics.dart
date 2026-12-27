@@ -176,9 +176,12 @@ class MobilityAnalytics {
     );
   }
 
+  /// The shortest weekend journey that counts as tourism.
+  static const tourismKm = 30.0;
+
   /// Long weekend journeys are treated as a proxy for tourism movement.
   bool _isTourismTrip(AnonymousTripSummary t) =>
-      t.distanceKm >= 30 && (t.weekday == DateTime.saturday || t.weekday == DateTime.sunday);
+      t.distanceKm >= tourismKm && (t.weekday == DateTime.saturday || t.weekday == DateTime.sunday);
 
   List<Recommendation> _recommend(
     List<AnonymousTripSummary> trips,
@@ -201,7 +204,7 @@ class MobilityAnalytics {
           title:
               'Increase bus frequency: ${_region.nameOf(pair.origin)} → ${_region.nameOf(pair.destination)}',
           rationale:
-              '${pair.trips} trips, ${(privateShare * 100).round()}% by private vehicle and only ${(publicShare * 100).round()}% by public transport over ~${pair.avgKm.toStringAsFixed(1)} km.',
+              '${pair.trips} trips, ${(privateShare * 100).round()}% by private vehicle and only ${(publicShare * 100).round()}% by public transport over about ${_region.config.distance(pair.avgKm, exact: true)}.',
           zones: [pair.origin, pair.destination],
         ));
       }
@@ -224,7 +227,7 @@ class MobilityAnalytics {
           title:
               'Review road capacity: ${_region.nameOf(pair.origin)} → ${_region.nameOf(pair.destination)}',
           rationale:
-              'Car trips average ${avgSpeed.toStringAsFixed(0)} km/h across ${list.length} trips, indicating persistent congestion.',
+              'Car trips average ${_region.config.speed(avgSpeed)} across ${list.length} trips, indicating persistent congestion.',
           zones: [pair.origin, pair.destination],
         ));
       }
@@ -246,7 +249,7 @@ class MobilityAnalytics {
           priority: Priority.medium,
           title: 'Consider a new bus stop at ${_region.nameOf(cell.zone)}',
           rationale:
-              '${list.length} trips start here with ${(publicShare * 100).round()}% public transport use and a typical distance of ${avgKm.toStringAsFixed(1)} km.',
+              '${list.length} trips start here with ${(publicShare * 100).round()}% public transport use and a typical distance of ${_region.config.distance(avgKm, exact: true)}.',
           zones: [cell.zone],
         ));
       }

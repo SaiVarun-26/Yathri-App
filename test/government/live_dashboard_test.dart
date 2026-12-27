@@ -38,6 +38,7 @@ void main() {
   ProviderContainer open(DataSource source, [List<ProviderListenable<Object?>> pages = const []]) {
     final portal = ProviderContainer(overrides: [
       startSourceProvider.overrideWithValue(source),
+      officerProvider.overrideWithValue(officer()),
       regionProvider.overrideWithValue(region),
       portalDatabaseProvider.overrideWith((ref) {
         databaseUsed = true;

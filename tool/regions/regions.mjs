@@ -5,8 +5,12 @@ import { fileURLToPath } from 'node:url';
 const folder = fileURLToPath(new URL('../../assets/regions/', import.meta.url));
 const slug = (name) => name.toLowerCase().replaceAll(' ', '-');
 
+/** The region of an account that covers a whole country. */
+export const NATIONAL = 'National';
+
 /** The same id as RegionConfig.idFor in the app and database.rules.json. */
-export const regionId = (country, state) => (state ? `${slug(country)}_${slug(state)}` : slug(country));
+export const regionId = (country, region) =>
+  region.toLowerCase() === NATIONAL.toLowerCase() ? slug(country) : `${slug(country)}_${slug(region)}`;
 
 /** Every region that has a map: its id, name and smallest areas' outlines. */
 export function regions() {

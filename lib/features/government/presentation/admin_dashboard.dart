@@ -7,6 +7,7 @@ import '../../trips/domain/transport_mode.dart';
 import '../../trips/presentation/mode_visuals.dart';
 import '../domain/data_source.dart';
 import '../domain/mobility_analytics.dart';
+import '../domain/officer.dart';
 import '../domain/region.dart';
 import '../providers/admin_providers.dart';
 import 'advisories_page.dart';
@@ -17,21 +18,25 @@ import 'traffic_map_page.dart';
 import 'widgets/data_source_controls.dart';
 import 'widgets/filter_bar.dart';
 import 'widgets/no_trips_yet.dart';
+import 'widgets/officer_bar.dart';
 import 'widgets/portal_widgets.dart';
 
 enum _Section {
-  home('Today', 'Home', Icons.dashboard_outlined),
-  map('Map', 'Map', Icons.map_outlined),
-  analytics('Analytics', 'Analytics', Icons.insert_chart_outlined_rounded),
-  flows('Origin–Destination', 'Flows', Icons.compare_arrows_rounded),
-  transit('Tourism & Transit', 'Transit', Icons.directions_bus_outlined),
-  actions('Recommendations', 'Actions', Icons.checklist_rounded),
-  advisories('Public advisories', 'Advisories', Icons.campaign_outlined);
+  home('Today', 'Home', Icons.dashboard_outlined, Permission.dashboardRead),
+  map('Map', 'Map', Icons.map_outlined, Permission.heatmapRead),
+  analytics('Analytics', 'Analytics', Icons.insert_chart_outlined_rounded, Permission.analyticsRead),
+  flows('Origin–Destination', 'Flows', Icons.compare_arrows_rounded, Permission.analyticsRead),
+  transit('Tourism & Transit', 'Transit', Icons.directions_bus_outlined, Permission.analyticsRead),
+  actions('Recommendations', 'Actions', Icons.checklist_rounded, Permission.analyticsRead),
+  advisories('Public advisories', 'Advisories', Icons.campaign_outlined, Permission.dashboardRead);
 
-  const _Section(this.title, this.shortTitle, this.icon);
+  const _Section(this.title, this.shortTitle, this.icon, this.needs);
   final String title;
   final String shortTitle;
   final IconData icon;
+
+  /// Without this, the officer does not see the page at all.
+  final Permission needs;
 
   /// The map is named after the region.
   String titleFor(Region region) => this == map ? '${region.name} map' : title;
@@ -44,34 +49,30 @@ enum _Section {
 /// Government mobility portal. Shipped as a separate entry point
 /// (`lib/admin_main.dart`) so none of this code is in the citizen app.
 class AdminDashboard extends ConsumerStatefulWidget {
-  const AdminDashboard({super.key, this.account, this.onLeave, this.signedIn = true});
-
-  /// Email of the signed-in officer, if any.
-  final String? account;
-
-  /// Signs out or, when nobody is signed in, goes back to the sign-in page.
-  final VoidCallback? onLeave;
-
-  /// False when exploring sample data without an account.
-  final bool signedIn;
+  const AdminDashboard({super.key, required this.onSignOut});
+  final VoidCallback onSignOut;
 
   @override
   ConsumerState<AdminDashboard> createState() => _AdminDashboardState();
 }
 
 class _AdminDashboardState extends ConsumerState<AdminDashboard> {
-  _Section _section = _Section.home;
+  _Section _chosen = _Section.home;
 
-  void _open(_Section s) => setState(() => _section = s);
+  /// Home, if the page that was open is no longer permitted.
+  _Section get _section => ref.read(officerProvider).can(_chosen.needs) ? _chosen : _Section.home;
+
+  void _open(_Section s) => setState(() => _chosen = s);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final officer = ref.watch(officerProvider);
+    final sections = [for (final s in _Section.values) if (officer.can(s.needs)) s];
     final size = MediaQuery.sizeOf(context);
     final rail = size.width >= 720;
     // The switch gets a row of its own where the title would be squeezed.
     final wide = size.width >= MediaQuery.textScalerOf(context).scale(860);
-    final source = DataSourceSwitch(onSignIn: widget.signedIn ? null : widget.onLeave);
     final body = _section == _Section.advisories ? const AdvisoriesPage() : _analytics();
 
     return Scaffold(
@@ -89,25 +90,30 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           overflow: TextOverflow.ellipsis,
         ),
         actions: [
-          if (wide) ...[const DataSourceChip(), const SizedBox(width: 12), source, const SizedBox(width: 8)],
-          if (widget.onLeave != null)
-            _AccountMenu(account: widget.account, signedIn: widget.signedIn, onLeave: widget.onLeave!),
+          if (wide) ...const [DataSourceChip(), SizedBox(width: 12), DataSourceSwitch(), SizedBox(width: 8)],
+          AccountMenu(onSignOut: widget.onSignOut),
           const SizedBox(width: 8),
         ],
       ),
-      drawer: rail ? null : _NavigationDrawer(current: _section, onSelected: _open),
+      drawer: rail ? null : _NavigationDrawer(sections: sections, current: _section, onSelected: _open),
       body: SafeArea(
-        child: Row(children: [
-          if (rail) ...[
-            _Rail(current: _section, onSelected: _open),
-            const VerticalDivider(width: 1),
-          ],
+        child: Column(children: [
+          // The account menu has the same details where there is no room.
+          if (size.height >= MediaQuery.textScalerOf(context).scale(600)) const OfficerBar(),
           Expanded(
-            child: Column(children: [
-              if (!wide) _SourceRow(source),
-              if (_section.filtered) const TrafficFilterBar(),
-              Expanded(child: body),
-              const _StatusBar(),
+            child: Row(children: [
+              if (rail) ...[
+                _Rail(sections: sections, current: _section, onSelected: _open),
+                const VerticalDivider(width: 1),
+              ],
+              Expanded(
+                child: Column(children: [
+                  if (!wide) const _SourceRow(),
+                  if (_section.filtered) const TrafficFilterBar(),
+                  Expanded(child: body),
+                  const _StatusBar(),
+                ]),
+              ),
             ]),
           ),
         ]),
@@ -156,12 +162,14 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     }
     if (_section == _Section.home) {
       return PortalHomePage(
-        onOpenArea: (area) {
-          // The list counts today, so the map opens on today as well.
-          ref.read(trafficFilterProvider.notifier).showToday();
-          ref.read(selectedAreaProvider.notifier).select(area);
-          _open(_Section.map);
-        },
+        onOpenArea: !ref.watch(officerProvider).can(_Section.map.needs)
+            ? null
+            : (area) {
+                // The list counts today, so the map opens on today as well.
+                ref.read(trafficFilterProvider.notifier).showToday();
+                ref.read(selectedAreaProvider.notifier).select(area);
+                _open(_Section.map);
+              },
       );
     }
     if (_section == _Section.map) return const TrafficMapPage();
@@ -190,7 +198,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
 }
 
 class _Rail extends StatelessWidget {
-  const _Rail({required this.current, required this.onSelected});
+  const _Rail({required this.sections, required this.current, required this.onSelected});
+  final List<_Section> sections;
   final _Section current;
   final ValueChanged<_Section> onSelected;
 
@@ -203,7 +212,7 @@ class _Rail extends StatelessWidget {
       child: SizedBox(
         width: width,
         child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-          for (final s in _Section.values)
+          for (final s in sections)
             Semantics(
               button: true,
               selected: s == current,
@@ -240,7 +249,8 @@ class _Rail extends StatelessWidget {
 }
 
 class _NavigationDrawer extends ConsumerWidget {
-  const _NavigationDrawer({required this.current, required this.onSelected});
+  const _NavigationDrawer({required this.sections, required this.current, required this.onSelected});
+  final List<_Section> sections;
   final _Section current;
   final ValueChanged<_Section> onSelected;
 
@@ -252,9 +262,9 @@ class _NavigationDrawer extends ConsumerWidget {
           child: ListView(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-              child: Text('Government mobility portal', style: Theme.of(context).textTheme.titleMedium),
+              child: Text(ref.watch(officerProvider).government, style: Theme.of(context).textTheme.titleMedium),
             ),
-            for (final s in _Section.values)
+            for (final s in sections)
               ListTile(
                 leading: Icon(s.icon),
                 title: Text(s.titleFor(ref.watch(regionProvider))),
@@ -271,28 +281,9 @@ class _NavigationDrawer extends ConsumerWidget {
       );
 }
 
-class _AccountMenu extends ConsumerWidget {
-  const _AccountMenu({required this.account, required this.signedIn, required this.onLeave});
-  final String? account;
-  final bool signedIn;
-  final VoidCallback onLeave;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => PopupMenuButton<void>(
-        tooltip: 'Account',
-        icon: const Icon(Icons.account_circle_outlined),
-        itemBuilder: (_) => [
-          if (account != null)
-            PopupMenuItem(enabled: false, child: Text('$account\n${ref.read(regionProvider).name}')),
-          PopupMenuItem(onTap: onLeave, child: Text(signedIn ? 'Sign out' : 'Leave sample data')),
-        ],
-      );
-}
-
 /// The data source controls on screens too narrow for them in the title bar.
 class _SourceRow extends StatelessWidget {
-  const _SourceRow(this.source);
-  final Widget source;
+  const _SourceRow();
 
   @override
   Widget build(BuildContext context) => Container(
@@ -301,10 +292,10 @@ class _SourceRow extends StatelessWidget {
           color: PortalColors.surface,
           border: Border(bottom: BorderSide(color: PortalColors.line)),
         ),
-        child: SingleChildScrollView(
+        child: const SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(children: [source, const SizedBox(width: 12), const DataSourceChip()]),
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(children: [DataSourceSwitch(), SizedBox(width: 12), DataSourceChip()]),
         ),
       );
 }
@@ -390,7 +381,7 @@ class _OdMatrix extends ConsumerWidget {
                     DataColumn(label: Text('Destination')),
                     DataColumn(label: Text('Trips'), numeric: true),
                     DataColumn(label: Text('Main mode')),
-                    DataColumn(label: Text('Average km'), numeric: true),
+                    DataColumn(label: Text('Average distance'), numeric: true),
                   ],
                   rows: [
                     for (final p in summary.topOd)
@@ -403,7 +394,7 @@ class _OdMatrix extends ConsumerWidget {
                           const SizedBox(width: 6),
                           Text(p.dominantMode.label),
                         ])),
-                        DataCell(Text(p.avgKm.toStringAsFixed(1))),
+                        DataCell(Text(region.config.distance(p.avgKm, exact: true))),
                       ]),
                   ],
                 ),
@@ -436,7 +427,10 @@ class _TourismTransit extends ConsumerWidget {
             ),
         ]),
       ),
-      const PortalHeading('Tourist flow', note: 'Weekend journeys of 30 km or more, by where they ended.'),
+      PortalHeading(
+        'Tourist flow',
+        note: 'Weekend journeys of ${region.config.distance(MobilityAnalytics.tourismKm)} or more, by where they ended.',
+      ),
       PortalPanel(
         child: summary.tourismByDestination.isEmpty
             ? Text('No destination has 5 or more long weekend trips.', style: theme.textTheme.bodyMedium)

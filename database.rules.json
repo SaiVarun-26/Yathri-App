@@ -34,7 +34,7 @@
     "regions": {
       "$region": {
         "trips": {
-          ".read": "auth != null && auth.token.role === 'government_admin' && $region === auth.token.country.toLowerCase().replace(' ', '-') + (auth.token.state === null ? '' : '_' + auth.token.state.toLowerCase().replace(' ', '-'))",
+          ".read": "auth != null && auth.token.role === 'government' && $region === auth.token.country.toLowerCase().replace(' ', '-') + (auth.token.region.toLowerCase() === 'national' ? '' : '_' + auth.token.region.toLowerCase().replace(' ', '-')) && (auth.token.permissions[0] === 'dashboard.read' || auth.token.permissions[1] === 'dashboard.read' || auth.token.permissions[2] === 'dashboard.read' || auth.token.permissions[3] === 'dashboard.read' || auth.token.permissions[4] === 'dashboard.read' || auth.token.permissions[5] === 'dashboard.read' || auth.token.permissions[6] === 'dashboard.read' || auth.token.permissions[7] === 'dashboard.read')",
           ".indexOn": ["hour"],
           "$id": {
             ".write": "auth != null && $region.matches(/^[a-z-]+(_[a-z-]+)?$/) && !data.exists() && newData.exists()",
@@ -51,7 +51,7 @@
         "alerts": {
           ".read": "auth != null",
           ".indexOn": ["issuedAt"],
-          ".write": "auth != null && auth.token.role === 'government_admin' && $region === auth.token.country.toLowerCase().replace(' ', '-') + (auth.token.state === null ? '' : '_' + auth.token.state.toLowerCase().replace(' ', '-'))",
+          ".write": "auth != null && auth.token.role === 'government' && $region === auth.token.country.toLowerCase().replace(' ', '-') + (auth.token.region.toLowerCase() === 'national' ? '' : '_' + auth.token.region.toLowerCase().replace(' ', '-')) && (auth.token.permissions[0] === 'advisories.write' || auth.token.permissions[1] === 'advisories.write' || auth.token.permissions[2] === 'advisories.write' || auth.token.permissions[3] === 'advisories.write' || auth.token.permissions[4] === 'advisories.write' || auth.token.permissions[5] === 'advisories.write' || auth.token.permissions[6] === 'advisories.write' || auth.token.permissions[7] === 'advisories.write')",
           "$id": {
             ".validate": "newData.hasChildren(['type', 'title', 'message', 'issuedAt', 'expiresAt'])",
             "type": { ".validate": "newData.isString() && newData.val().matches(/^(roadClosure|weather|construction|festival|tourism)$/)" },
