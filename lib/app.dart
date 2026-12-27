@@ -8,8 +8,8 @@ import 'features/home/providers/app_bootstrap_provider.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
 import 'features/settings/providers/settings_providers.dart';
 
-class YathriApp extends ConsumerWidget {
-  const YathriApp({super.key});
+class FlowAtlasApp extends ConsumerWidget {
+  const FlowAtlasApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -18,7 +18,7 @@ class YathriApp extends ConsumerWidget {
     ref.watch(appBootstrapProvider);
 
     return MaterialApp(
-      title: 'Yathri',
+      title: 'FlowAtlas',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       builder: (context, child) => _Orientation(child: child ?? const SizedBox.shrink()),

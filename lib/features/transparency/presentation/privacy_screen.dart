@@ -193,10 +193,10 @@ class _StoredCard extends ConsumerWidget {
         const SizedBox(height: 8),
         Text(
           backedUp
-              ? 'Your private Yathri account keeps a copy of each trip without its route: start and end area, start '
+              ? 'Your private FlowAtlas account keeps a copy of each trip without its route: start and end area, start '
                   'and end time, mode and how sure the app was of it, distance, time spent moving, top speed, cost, and '
                   'whether you corrected or shared the trip. It is stored under a random account number. Other people '
-                  'and the Government dashboard cannot open it; only the administrators of Yathri\'s own database '
+                  'and the Government dashboard cannot open it; only the administrators of FlowAtlas\'s own database '
                   'could. It cannot be moved to a new phone, or recovered after the app is removed.'
               : 'Cloud backup is off, so everything else about your trips is on this phone only as well.',
           style: theme.textTheme.bodySmall,
@@ -343,7 +343,7 @@ class _DataActionsState extends ConsumerState<_DataActions> {
     setState(() => _busy = true);
     try {
       final file = await service.exportAll();
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'My Yathri data'));
+      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: 'My FlowAtlas data'));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Could not export your data. Please try again.')));
     } finally {

@@ -1,5 +1,5 @@
 {
-  "name": "yathri-admin-tool",
+  "name": "flowatlas-admin-tool",
   "private": true,
   "description": "Creates and removes accounts for the Government portal.",
   "type": "module",
@@ -8,6 +8,6 @@
   },
   "scripts": {
     "test": "node --test test.mjs",
-    "test:login": "npx --yes firebase-tools emulators:exec --only auth --project demo-yathri \"node --test login.test.mjs\""
+    "test:login": "npx --yes firebase-tools emulators:exec --only auth --project demo-flowatlas \"node --test login.test.mjs\""
   }
 }

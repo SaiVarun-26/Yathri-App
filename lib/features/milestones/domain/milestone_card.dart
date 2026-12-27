@@ -42,9 +42,9 @@ class MilestoneCard {
       if (savedMoney) 'Saved ${Fmt.rupees(moneySavedInr)}',
       if (ecoPoints > 0) '$ecoPoints eco points',
     ].join(' · ');
-    return 'Yathri · $title\n${distanceKm.toStringAsFixed(1)} km · ${_fmt(duration)}'
+    return 'FlowAtlas · $title\n${distanceKm.toStringAsFixed(1)} km · ${_fmt(duration)}'
         '${mode != null ? ' · ${mode!.label}' : ''}\n'
-        '${gains.isEmpty ? '' : '$gains\n'}#Yathri';
+        '${gains.isEmpty ? '' : '$gains\n'}#FlowAtlas';
   }
 
   static String _fmt(Duration d) =>

@@ -17,7 +17,7 @@ import '../domain/anonymous_trip_summary.dart';
 
 /// Sends anonymous summaries for trips that finished while the app was
 /// closed, so the Government sees them now and not whenever the citizen next
-/// opens Yathri.
+/// opens FlowAtlas.
 ///
 /// Runs in the foreground-service isolate. It follows the same rules as
 /// `GovernmentSharingService`: explicit consent, only trips that began after

@@ -42,7 +42,7 @@ void main() {
       );
 
   test('raw GPS fixes become a diary entry, a dashboard figure and a heatmap', () async {
-    final dir = await Directory.systemTemp.createTemp('yathri_test');
+    final dir = await Directory.systemTemp.createTemp('flowatlas_test');
     tripsDirectory = () async => dir;
     addTearDown(() => dir.delete(recursive: true));
     final diary = TripRepositoryImpl(local: FileTripLocalSource());

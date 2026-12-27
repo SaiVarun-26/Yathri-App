@@ -58,7 +58,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         icon: Icons.route_rounded,
         title: 'Your journeys,\nwritten for you',
         body:
-            'Yathri notices when you travel and keeps a diary of every trip, with costs, carbon and insights. There is never a start button to press.',
+            'FlowAtlas notices when you travel and keeps a diary of every trip, with costs, carbon and insights. There is never a start button to press.',
       ),
       const _Intro(
         icon: Icons.shield_outlined,
@@ -74,7 +74,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         icon: Icons.my_location_rounded,
         title: 'Location, even\nwhen closed',
         body:
-            'Yathri collects location data to notice your trips, record them in your diary and show them on a map, even when the app is closed or not in use.\n\nYour exact location stays on this phone. Android will ask for your permission next.',
+            'FlowAtlas collects location data to notice your trips, record them in your diary and show them on a map, even when the app is closed or not in use.\n\nYour exact location stays on this phone. Android will ask for your permission next.',
       ),
     ];
 
@@ -176,7 +176,7 @@ class _VehiclePage extends StatelessWidget {
         Text('Your vehicle', style: theme.textTheme.displaySmall),
         const SizedBox(height: 12),
         Text(
-          'This lets Yathri work out your petrol cost in two simple steps:',
+          'This lets FlowAtlas work out your petrol cost in two simple steps:',
           style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.inkMuted),
         ),
         const SizedBox(height: 10),

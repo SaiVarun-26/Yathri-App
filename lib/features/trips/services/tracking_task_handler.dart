@@ -237,7 +237,7 @@ class TrackingTaskHandler extends TaskHandler {
       _subscription = null;
     }
     FlutterForegroundTask.updateService(
-      notificationTitle: 'Yathri',
+      notificationTitle: 'FlowAtlas',
       notificationText: enabled ? 'Ready. Trips are detected automatically.' : 'Location is off. Turn it on to detect trips.',
     );
   }
@@ -323,7 +323,7 @@ class TrackingTaskHandler extends TaskHandler {
   void _announce(TrackingPhase phase) {
     _send({TrackingMessage.type: TrackingMessage.phase, 'phase': phase.name});
     FlutterForegroundTask.updateService(
-      notificationTitle: 'Yathri',
+      notificationTitle: 'FlowAtlas',
       notificationText: switch (phase) {
         TrackingPhase.waiting => 'Ready. Trips are detected automatically.',
         TrackingPhase.detecting => 'Movement detected…',

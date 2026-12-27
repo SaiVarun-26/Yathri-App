@@ -47,7 +47,7 @@ class PrivacyDataService {
 
     final data = {
       'exportedAt': DateTime.now().toIso8601String(),
-      'about': 'Everything Yathri stores about you. Routes are included here and stay on your phone otherwise.',
+      'about': 'Everything FlowAtlas stores about you. Routes are included here and stay on your phone otherwise.',
       'trips': trips.map((t) => TripDto.fromDomain(t).toLocalJson()).toList(),
       'placeNames': places.labels,
       'modeCorrections': corrections.map((c) => c.toJson()).toList(),
@@ -69,7 +69,7 @@ class PrivacyDataService {
 
     final dir = await getTemporaryDirectory();
     final stamp = DateTime.now().toIso8601String().substring(0, 10);
-    final file = File('${dir.path}/yathri-my-data-$stamp.json');
+    final file = File('${dir.path}/flowatlas-my-data-$stamp.json');
     return file.writeAsString(
       const JsonEncoder.withIndent('  ').convert(data),
       flush: true,
@@ -96,12 +96,13 @@ class PrivacyDataService {
 
   /// Exported data and report pictures, and the copies the share sheet made of
   /// them. An export holds every route, so it must not be left lying around.
+  /// Files from before the app was renamed start with "yathri-".
   Future<void> _clearExports() async {
     final dir = await getTemporaryDirectory();
     if (!await dir.exists()) return;
     await for (final entity in dir.list()) {
       final name = entity.path.split(RegExp(r'[/\\]')).last;
-      if (name.startsWith('yathri-') || name == 'share_plus') await entity.delete(recursive: true);
+      if (name.startsWith(RegExp('flowatlas-|yathri-')) || name == 'share_plus') await entity.delete(recursive: true);
     }
   }
 }

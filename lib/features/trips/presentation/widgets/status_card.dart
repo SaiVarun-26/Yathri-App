@@ -11,7 +11,7 @@ import '../../providers/tracking_providers.dart';
 import '../../services/tracking_service.dart';
 import '../../services/trip_detection_engine.dart';
 
-/// Shows what Yathri is doing right now: Waiting, Detecting or Travelling.
+/// Shows what FlowAtlas is doing right now: Waiting, Detecting or Travelling.
 class StatusCard extends ConsumerWidget {
   const StatusCard({super.key});
 
@@ -220,7 +220,7 @@ class TrackingProblem {
   static TrackingProblem? of(TrackingPermissionResult? result, TrackingService service) => switch (result) {
         null || TrackingPermissionResult.granted => null,
         TrackingPermissionResult.denied =>
-          const TrackingProblem._('Yathri needs location access to notice your trips.', 'Turn on detection'),
+          const TrackingProblem._('FlowAtlas needs location access to notice your trips.', 'Turn on detection'),
         TrackingPermissionResult.deniedForever => TrackingProblem._(
             'Location permission is blocked. Allow it in the app\'s settings.', 'Open settings', service.openAppSettings),
         TrackingPermissionResult.locationServicesOff => TrackingProblem._(

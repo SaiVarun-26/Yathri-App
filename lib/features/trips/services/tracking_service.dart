@@ -23,7 +23,7 @@ class TrackingService {
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'yathri_trip_detection',
         channelName: 'Trip detection',
-        channelDescription: 'Keeps Yathri running so trips are detected automatically.',
+        channelDescription: 'Keeps FlowAtlas running so trips are detected automatically.',
         channelImportance: NotificationChannelImportance.LOW,
         priority: NotificationPriority.LOW,
       ),
@@ -105,7 +105,7 @@ class TrackingService {
       if (await FlutterForegroundTask.isRunningService) return true;
       final result = await FlutterForegroundTask.startService(
         serviceTypes: [ForegroundServiceTypes.location],
-        notificationTitle: 'Yathri',
+        notificationTitle: 'FlowAtlas',
         notificationText: 'Ready. Trips are detected automatically.',
         notificationIcon: const NotificationIcon(metaDataName: 'in.yathri.yathri.NOTIFICATION_ICON'),
         callback: trackingStartCallback,
@@ -139,7 +139,7 @@ class TrackingService {
     }
   }
 
-  /// Yathri's own page in the phone's settings, for a blocked permission.
+  /// FlowAtlas's own page in the phone's settings, for a blocked permission.
   Future<void> openAppSettings() => Geolocator.openAppSettings();
 
   /// The phone's location switch.

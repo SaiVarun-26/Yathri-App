@@ -17,8 +17,8 @@ import '../fixtures.dart';
 void main() {
   test('an export of sample data says so in its file name', () {
     final day = DateTime(2026, 12, 27);
-    expect(ReportExport.fileName('districts', day, 'csv', sample: true), 'yathri-SAMPLE-districts-2026-12-27.csv');
-    expect(ReportExport.fileName('districts', day, 'csv', sample: false), 'yathri-districts-2026-12-27.csv');
+    expect(ReportExport.fileName('districts', day, 'csv', sample: true), 'flowatlas-SAMPLE-districts-2026-12-27.csv');
+    expect(ReportExport.fileName('districts', day, 'csv', sample: false), 'flowatlas-districts-2026-12-27.csv');
   });
 
   late Region region;
@@ -29,7 +29,10 @@ void main() {
       ['Salem, 4 km S', 12],
       ['A "quoted" name', null],
     ]);
-    expect(table.toCsv(), '\uFEFFName,Trips\r\n"Salem, 4 km S",12\r\n"A ""quoted"" name",\r\n');
+    expect(
+      table.toCsv(source: 'FlowAtlas'),
+      '\uFEFFName,Trips,Source\r\n"Salem, 4 km S",12,FlowAtlas\r\n"A ""quoted"" name",,FlowAtlas\r\n',
+    );
   });
 
   test('exports never reveal a group under five trips', () {
@@ -77,7 +80,8 @@ void main() {
         months: const [],
         sample: false,
       )));
-      expect(text, contains('${config.name} mobility report'));
+      expect(text, contains('/Title (FlowAtlas: ${config.name} mobility report)'));
+      expect(text, contains('with FlowAtlas'));
       expect(text, contains(busiest));
       expect(text, contains('${place.smallest.length - 1} districts had fewer than 5 trips'));
     }

@@ -118,7 +118,7 @@ class InsightsScreen extends ConsumerWidget {
                 'Usual commute',
                 b.avgCommuteMinutes == null ? 'Still learning' : '${b.avgCommuteMinutes!.round()} min',
                 b.avgCommuteMinutes == null
-                    ? 'Shown once Yathri sees you repeat the same trip on different days.'
+                    ? 'Shown once FlowAtlas sees you repeat the same trip on different days.'
                     : 'How long the trip you repeat most days takes, on average.',
               ),
               _Fact(

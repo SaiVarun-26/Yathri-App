@@ -42,15 +42,18 @@ class ReportData {
 }
 
 abstract final class ReportExport {
-  static Future<void> csv(ReportTable table, DateTime when, {required bool sample}) =>
-      _save(utf8.encode(table.toCsv()), fileName(table.name, when, 'csv', sample: sample), 'text/csv');
+  static Future<void> csv(ReportTable table, DateTime when, {required bool sample}) => _save(
+        utf8.encode(table.toCsv(source: sample ? 'FlowAtlas sample data' : 'FlowAtlas')),
+        fileName(table.name, when, 'csv', sample: sample),
+        'text/csv',
+      );
 
   static Future<void> pdf(ReportData data) =>
       _save(buildPdf(data), fileName('report', data.createdAt, 'pdf', sample: data.sample), 'application/pdf');
 
-  /// Sample exports say so in their name, as a table has nowhere else to.
+  /// Sample exports say so in their name, as well as inside.
   static String fileName(String what, DateTime when, String extension, {required bool sample}) =>
-      'yathri-${sample ? 'SAMPLE-' : ''}$what-${DateFormat('yyyy-MM-dd').format(when)}.$extension';
+      'flowatlas-${sample ? 'SAMPLE-' : ''}$what-${DateFormat('yyyy-MM-dd').format(when)}.$extension';
 
   static Future<void> _save(Uint8List bytes, String name, String type) async {
     final file = XFile.fromData(bytes, name: name, mimeType: type);
@@ -78,7 +81,7 @@ abstract final class ReportExport {
     y += 16;
     pdf.text(d.filter, _left, y, size: 10, colour: _muted);
     y += 13;
-    pdf.text('Created ${DateFormat('d MMM y, h:mm a').format(d.createdAt)} with Yathri', _left, y, colour: _muted);
+    pdf.text('Created ${DateFormat('d MMM y, h:mm a').format(d.createdAt)} with FlowAtlas', _left, y, colour: _muted);
     if (d.sample) {
       y += 15;
       pdf.text('SAMPLE DATA, NOT REAL TRIPS', _left, y, size: 10, bold: true, colour: 0x9B1C1C);
@@ -158,7 +161,7 @@ abstract final class ReportExport {
           colour: _muted);
     }
 
-    return (pdf..footers()).save(title: '${d.region.name} mobility report');
+    return (pdf..footers()).save(title: 'FlowAtlas: ${d.region.name} mobility report');
   }
 
   static List<String> _columns(Units u) =>

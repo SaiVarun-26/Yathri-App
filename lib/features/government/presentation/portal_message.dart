@@ -22,7 +22,7 @@ class PortalMessage extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('Yathri Government Portal', style: theme.textTheme.bodySmall),
+                    Text('FlowAtlas Government Portal', style: theme.textTheme.bodySmall),
                     const SizedBox(height: 4),
                     Text(title, style: theme.textTheme.headlineMedium),
                     if (message != null) ...[

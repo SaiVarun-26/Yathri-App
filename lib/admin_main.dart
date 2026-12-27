@@ -17,7 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final connected = await FirebaseBootstrap.init(keepOffline: false);
   runApp(MaterialApp(
-    title: 'Yathri Government Portal',
+    title: 'FlowAtlas Government Portal',
     debugShowCheckedModeBanner: false,
     theme: PortalTheme.data,
     home: connected

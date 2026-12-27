@@ -1,4 +1,4 @@
-# 🚀 Yathri
+# FlowAtlas
 ### Smart Travel Diary & Mobility Intelligence Platform
 
 > **Automatic travel diary for citizens. Anonymous mobility insights for governments.**
@@ -9,9 +9,14 @@
 
 # 📖 Overview
 
-Yathri is an intelligent travel diary that automatically detects, records and analyzes a user's daily journeys without requiring manual input.
+FlowAtlas is an AI-powered mobility intelligence platform that anonymously captures travel behaviour to help governments make data-driven infrastructure decisions while preserving citizen privacy.
 
-The application provides users with personalized travel insights, fuel consumption estimates, travel history, eco scores and commute analytics while, with explicit user consent, anonymously sharing aggregated mobility patterns with government agencies for infrastructure planning.
+It has two parts:
+
+- **FlowAtlas**, the citizen app: a travel diary that detects, records and analyzes daily journeys without any manual input
+- **FlowAtlas Government Portal**, a web dashboard: anonymous mobility analytics for transport planners
+
+The citizen app provides users with personalized travel insights, fuel consumption estimates, travel history, eco scores and commute analytics while, with explicit user consent, anonymously sharing aggregated mobility patterns with government agencies for infrastructure planning.
 
 The project is designed with a **Privacy First** approach where precise user location never leaves the device.
 
@@ -113,7 +118,7 @@ Users can configure
 - Mileage (km/L)
 - Fuel price
 
-Yathri estimates
+FlowAtlas estimates
 
 - Fuel consumed
 - Trip cost
@@ -563,7 +568,7 @@ A private copy of each trip, under a random account number:
 - Transport mode, how sure the app was of it, and whether the user corrected it
 - Whether the trip was shared
 
-No other user and no officer can read it. Whoever administers the Firebase project can open it in the console, so that project should be run by the Yathri team and not by the department that receives the summaries.
+No other user and no officer can read it. Whoever administers the Firebase project can open it in the console, so that project should be run by the FlowAtlas team and not by the department that receives the summaries.
 
 ## Shared with Government (Only with Consent)
 
@@ -609,6 +614,21 @@ Features include
 - Heading changes
 
 User corrections are stored locally and reused to improve predictions for similar future trips.
+
+---
+
+# 🏷 The earlier name
+
+FlowAtlas used to be called Yathri. A few names that nobody sees keep the old spelling, because changing them would break something:
+
+| Name | Why it stays |
+|---|---|
+| Firebase project `yathri-cf207`, `firebase_options.dart`, `google-services.json`, `.firebaserc` | The app's data and accounts live there. A project's ID cannot be changed |
+| Android app ID and namespace `in.yathri.yathri` | Under another ID, Android and the Play Store would treat it as a different app, and Firebase would refuse it |
+| Dart package `yathri` | Used in every `package:` import, and never shown |
+| Build flags `YATHRI_ENVIRONMENT`, `YATHRI_PORTAL_DATA`, `YATHRI_TILE_URL` | Existing build commands keep working |
+| `yathri_trips.json` on the phone | It is the user's diary. An update has to find it |
+| Notification channels `yathri_trip_detection`, `yathri_commute` | Android keeps each person's sound and mute choices under these IDs |
 
 ---
 

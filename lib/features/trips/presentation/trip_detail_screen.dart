@@ -143,8 +143,8 @@ class TripDetailScreen extends ConsumerWidget {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
                   trip.modeIsUncertain
-                      ? 'Yathri is not certain. Tap the right one and it will remember for next time.'
-                      : 'Tap the right one. Yathri learns from your corrections.',
+                      ? 'FlowAtlas is not certain. Tap the right one and it will remember for next time.'
+                      : 'Tap the right one. FlowAtlas learns from your corrections.',
                   style: theme.textTheme.bodySmall,
                 ),
               ),

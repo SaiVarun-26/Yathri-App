@@ -74,10 +74,16 @@ class MilestoneCardView extends StatelessWidget {
           ],
           const SizedBox(height: 18),
           Row(children: [
-            Text('YATHRI',
-                style: TextStyle(
-                    color: onDark.withValues(alpha: 0.5), letterSpacing: 3, fontWeight: FontWeight.w800)),
-            const Spacer(),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('FLOWATLAS',
+                    style: TextStyle(
+                        color: onDark.withValues(alpha: 0.5), letterSpacing: 3, fontWeight: FontWeight.w800)),
+              ),
+            ),
+            const SizedBox(width: 8),
             TextButton.icon(
               style: TextButton.styleFrom(foregroundColor: AppColors.gold),
               onPressed: () => SharePlus.instance.share(ShareParams(text: card.shareText)),

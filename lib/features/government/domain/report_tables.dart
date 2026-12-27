@@ -21,13 +21,18 @@ class ReportTable {
   final List<List<Object?>> rows;
 
   /// Comma-separated values. The byte order mark makes Excel read it as UTF-8.
-  String toCsv() {
+  /// [source] fills a last column, so the first row stays the column names.
+  String toCsv({required String source}) {
     String cell(Object? v) {
       final s = v == null ? '' : '$v';
       return s.contains(RegExp('[",\r\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
     }
 
-    return '\uFEFF${[columns, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n';
+    final lines = [
+      [...columns, 'Source'],
+      for (final row in rows) [...row, source],
+    ];
+    return '\uFEFF${lines.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n';
   }
 }
 

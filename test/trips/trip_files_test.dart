@@ -34,7 +34,7 @@ void main() {
 
   setUp(() async {
     useRegionFiles();
-    dir = await Directory.systemTemp.createTemp('yathri_test');
+    dir = await Directory.systemTemp.createTemp('flowatlas_test');
     tripsDirectory = () async => dir;
     SharedPreferences.setMockInitialValues({'share_anonymously': true, 'consent_since_ms': 0});
   });

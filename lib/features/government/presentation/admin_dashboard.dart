@@ -73,6 +73,8 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     final rail = size.width >= 720;
     // The switch gets a row of its own where the title would be squeezed.
     final wide = size.width >= MediaQuery.textScalerOf(context).scale(860);
+    // The full name, where the page's title still fits beside it.
+    final named = size.width >= MediaQuery.textScalerOf(context).scale(wide ? 1000 : 600);
     final body = _section == _Section.advisories ? const AdvisoriesPage() : _analytics();
 
     return Scaffold(
@@ -80,7 +82,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
         toolbarHeight: 52,
         title: Text.rich(
           TextSpan(children: [
-            const TextSpan(text: 'Yathri', style: TextStyle(fontWeight: FontWeight.w700)),
+            TextSpan(
+              text: named ? 'FlowAtlas Government Portal' : 'FlowAtlas',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
             TextSpan(
               text: '  ${_section.titleFor(ref.watch(regionProvider))}',
               style: TextStyle(color: PortalColors.inkMuted, fontWeight: FontWeight.w500),

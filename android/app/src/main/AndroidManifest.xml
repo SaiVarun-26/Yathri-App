@@ -12,13 +12,13 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
-        android:label="Yathri"
+        android:label="FlowAtlas"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">
         <!-- allowBackup is off because Android would otherwise copy the trip
              file, which holds exact GPS routes, to the user's Google account.
-             Yathri promises that routes never leave the phone. -->
+             FlowAtlas promises that routes never leave the phone. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

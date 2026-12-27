@@ -105,7 +105,7 @@ abstract final class SmartInsights {
     return const Insight(
       InsightKind.behaviour,
       'Getting to know your routine',
-      'A few more trips and Yathri can spot your regular journeys.',
+      'A few more trips and FlowAtlas can spot your regular journeys.',
     );
   }
 }

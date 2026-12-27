@@ -24,6 +24,6 @@ Future<void> main() async {
 
   runApp(ProviderScope(
     overrides: [firebaseAvailableProvider.overrideWithValue(firebaseReady)],
-    child: const YathriApp(),
+    child: const FlowAtlasApp(),
   ));
 }

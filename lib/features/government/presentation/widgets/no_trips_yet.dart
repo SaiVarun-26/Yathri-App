@@ -27,7 +27,7 @@ class NoTripsYet extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              'Install the Yathri Citizen App and complete a journey to begin receiving anonymous mobility data.',
+              'Install the FlowAtlas Citizen App and complete a journey to begin receiving anonymous mobility data.',
               style: theme.textTheme.bodyLarge,
               textAlign: TextAlign.center,
             ),

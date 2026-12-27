@@ -43,7 +43,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       if (bytes == null) return;
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/yathri-report.png');
+      final file = File('${dir.path}/flowatlas-report.png');
       await file.writeAsBytes(bytes.buffer.asUint8List(), flush: true);
       await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], text: report.shareText));
     } catch (_) {
@@ -198,7 +198,7 @@ class _ReportCard extends StatelessWidget {
               ]),
             ),
         const SizedBox(height: 6),
-        Text('YATHRI',
+        Text('FLOWATLAS',
             style: TextStyle(color: onDark.withValues(alpha: 0.5), letterSpacing: 3, fontWeight: FontWeight.w800)),
       ]),
     );

@@ -67,7 +67,7 @@ class PdfWriter {
     for (final font in const ['Helvetica', 'Helvetica-Bold']) {
       object('<< /Type /Font /Subtype /Type1 /BaseFont /$font /Encoding /WinAnsiEncoding >>');
     }
-    object('<< /Title (${_escape(title)}) /Producer (Yathri) >>');
+    object('<< /Title (${_escape(title)}) /Producer (FlowAtlas) >>');
     for (var i = 0; i < _pages.length; i++) {
       final content = _pages[i].toString();
       object('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${_n(width)} ${_n(height)}] '

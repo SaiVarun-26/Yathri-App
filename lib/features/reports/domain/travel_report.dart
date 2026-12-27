@@ -36,7 +36,7 @@ class TravelReport {
 
   bool get isEmpty => stats.tripCount == 0;
 
-  String get shareText => '$title · $period\n${highlights.join('\n')}\n#Yathri';
+  String get shareText => '$title · $period\n${highlights.join('\n')}\n#FlowAtlas';
 }
 
 abstract final class TravelReportBuilder {

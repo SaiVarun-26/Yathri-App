@@ -242,7 +242,7 @@ class _AreaPanel extends ConsumerWidget {
             ),
           const SizedBox(height: 16),
           Text(
-            'Areas are about 1 km wide, the finest detail Yathri collects. Routes and exact locations never leave a phone.',
+            'Areas are about 1 km wide, the finest detail FlowAtlas collects. Routes and exact locations never leave a phone.',
             style: theme.textTheme.bodySmall,
           ),
         ],
