@@ -23,6 +23,16 @@ void main() {
     expect(overview.yesterday.trips, 6, reason: 'the nine evening trips have not had their turn yet');
   });
 
+  test('leaves the hour in progress out of the comparison', () {
+    final later = DailyOverview.build([
+      ...trips,
+      for (var i = 0; i < 2; i++) summary(at: at(21, 14)),
+      for (var i = 0; i < 7; i++) summary(at: at(20, 14)),
+    ], CongestionModel.learn(trips), now);
+    expect(later.today.trips, 13);
+    expect([later.finished.trips, later.yesterday.trips], [11, 6]);
+  });
+
   test('works out the headline figures', () {
     expect(overview.today.avgMinutes, closeTo(30, 1e-9));
     expect(overview.today.speedKmh, closeTo(20, 1e-9));

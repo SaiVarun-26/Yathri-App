@@ -23,6 +23,7 @@ class PortalHomePage extends ConsumerWidget {
     if (overview == null) return const Center(child: CircularProgressIndicator());
     final now = ref.watch(portalHourProvider);
     final today = overview.today;
+    final sofar = overview.finished;
     final before = overview.yesterday;
     final worst = overview.mostCongested;
     final tripsToday = ref.watch(districtTodayProvider);
@@ -30,15 +31,19 @@ class PortalHomePage extends ConsumerWidget {
     return PortalPage(name: 'home', children: [
       Text(DateFormat('EEEE d MMMM').format(now), style: theme.textTheme.headlineMedium),
       const SizedBox(height: 2),
-      Text('Trips that started up to ${hourLabel(now.hour + 1)}, compared with yesterday over the same hours.',
-          style: theme.textTheme.bodySmall),
+      Text(
+        now.hour == 0
+            ? 'All trips so far today.'
+            : 'All trips so far today. Changes from yesterday cover the hours up to ${hourLabel(now.hour)}.',
+        style: theme.textTheme.bodySmall,
+      ),
       const SizedBox(height: 14),
       PortalPanel(
         child: PortalFigures(minWidth: 190, children: [
           PortalFigure(
             value: today.hasData ? formatCount(today.trips) : 'Under 5',
             label: 'Total trips today',
-            note: _change(today.trips.toDouble(), before.trips.toDouble()),
+            note: _change(sofar.trips.toDouble(), before.trips.toDouble()),
           ),
           PortalFigure(
             value: '${tripsToday.values.where((n) => n > 0).length} of ${District.all.length}',
@@ -56,12 +61,12 @@ class PortalHomePage extends ConsumerWidget {
           PortalFigure(
             value: today.speedKmh == null ? '–' : '${today.speedKmh!.round()} km/h',
             label: 'Average travel speed',
-            note: _change(today.speedKmh, before.speedKmh) ?? 'On the road, door to door',
+            note: _change(sofar.speedKmh, before.speedKmh) ?? 'On the road, door to door',
           ),
           PortalFigure(
             value: minutesText(today.avgMinutes),
             label: 'Average trip duration',
-            note: _change(today.avgMinutes, before.avgMinutes),
+            note: _change(sofar.avgMinutes, before.avgMinutes),
           ),
           PortalFigure(
             value: overview.peakHour == null ? '–' : '${hourLabel(overview.peakHour!)} to ${hourLabel(overview.peakHour! + 1)}',
@@ -77,7 +82,7 @@ class PortalHomePage extends ConsumerWidget {
           PortalFigure(
             value: co2Text(today.co2Kg),
             label: 'CO₂ estimate',
-            note: _change(today.co2Kg, before.co2Kg) ?? 'From average emissions per km',
+            note: _change(sofar.co2Kg, before.co2Kg) ?? 'From average emissions per km',
           ),
         ]),
       ),

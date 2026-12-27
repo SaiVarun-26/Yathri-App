@@ -4,12 +4,12 @@ import 'anonymous_trip_summary.dart';
 import 'district_traffic.dart';
 import 'travel_totals.dart';
 
-/// Today at a glance, set against yesterday up to the same hour so a morning
-/// is never compared with a whole day.
+/// Today at a glance, set against the same hours of yesterday.
 @immutable
 class DailyOverview {
   const DailyOverview({
     required this.today,
+    required this.finished,
     required this.yesterday,
     required this.hourlyToday,
     required this.hourlyYesterday,
@@ -20,7 +20,10 @@ class DailyOverview {
 
   final TravelTotals today;
 
-  /// Yesterday up to the current hour.
+  /// Today's hours that have ended, and the same hours of yesterday. The hour
+  /// in progress is left out, or a few minutes of it would be compared with
+  /// the whole of it yesterday.
+  final TravelTotals finished;
   final TravelTotals yesterday;
 
   /// Trips by starting hour. Hours under the privacy minimum are 0.
@@ -67,13 +70,13 @@ class DailyOverview {
       if (delay != null && delay > (worst?.delay ?? 0)) worst = d;
     }
 
+    TravelTotals ended(List<AnonymousTripSummary> list) =>
+        TravelTotals.of([for (final t in list) if (t.hour < now.hour) t], model, minGroupSize: minGroupSize);
+
     return DailyOverview(
       today: TravelTotals.of(today, model, minGroupSize: minGroupSize),
-      yesterday: TravelTotals.of(
-        [for (final t in yesterday) if (t.hour <= now.hour) t],
-        model,
-        minGroupSize: minGroupSize,
-      ),
+      finished: ended(today),
+      yesterday: ended(yesterday),
       hourlyToday: hours,
       hourlyYesterday: hourly(yesterday),
       peakHour: hours[peak] == 0 ? null : peak,
