@@ -12,6 +12,7 @@ import '../../trips/data/trip_local_source.dart';
 import '../../trips/domain/mode_feedback.dart';
 import '../../trips/providers/mode_providers.dart';
 import '../data/gov_trip_uploader.dart';
+import '../data/region_loader.dart';
 import '../domain/anonymous_trip_summary.dart';
 
 /// Sends anonymous summaries for trips that finished while the app was
@@ -83,7 +84,9 @@ class BackgroundSharing {
         var result = dto;
         try {
           final trip = (await refiner.refine([dto.toDomain()])).first;
-          await uploader.upload(AnonymousTripSummary.fromTrip(trip));
+          final region = await RegionLoader.ofTrip(trip.originZone, trip.destinationZone);
+          if (region == null) continue; // no government here receives trips
+          await uploader.upload(region, AnonymousTripSummary.fromTrip(trip, region.clock));
           result = TripDto.fromDomain(trip.copyWith(sharedWithGovernment: true));
         } catch (e) {
           debugPrint('Background share failed, will retry: $e');

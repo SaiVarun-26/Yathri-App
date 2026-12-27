@@ -6,7 +6,7 @@ import '../../../core/widgets/common_widgets.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/presentation/mode_visuals.dart';
 import '../domain/mobility_analytics.dart';
-import '../domain/tamil_nadu.dart';
+import '../domain/region.dart';
 import '../providers/admin_providers.dart';
 import 'advisories_page.dart';
 import 'analytics_page.dart';
@@ -18,7 +18,7 @@ import 'widgets/portal_widgets.dart';
 
 enum _Section {
   home('Today', 'Home', Icons.dashboard_outlined),
-  map('Tamil Nadu map', 'Map', Icons.map_outlined),
+  map('Map', 'Map', Icons.map_outlined),
   analytics('Analytics', 'Analytics', Icons.insert_chart_outlined_rounded),
   flows('Origin–Destination', 'Flows', Icons.compare_arrows_rounded),
   transit('Tourism & Transit', 'Transit', Icons.directions_bus_outlined),
@@ -29,6 +29,9 @@ enum _Section {
   final String title;
   final String shortTitle;
   final IconData icon;
+
+  /// The map is named after the region.
+  String titleFor(Region region) => this == map ? '${region.name} map' : title;
 
   /// Home is always today, and advisories are written rather than analysed, so
   /// the traffic filters don't apply to them.
@@ -70,7 +73,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
           TextSpan(children: [
             const TextSpan(text: 'Yathri', style: TextStyle(fontWeight: FontWeight.w700)),
             TextSpan(
-              text: '  ${_section.title}',
+              text: '  ${_section.titleFor(ref.watch(regionProvider))}',
               style: TextStyle(color: PortalColors.inkMuted, fontWeight: FontWeight.w500),
             ),
           ]),
@@ -116,7 +119,7 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
               icon: Icons.cloud_off_rounded,
               title: 'Could not load trips',
               message: 'The database refused the request or could not be reached. '
-                  'Check your connection, and that this account still has admin access.',
+                  'Check your connection, and that this account still has access to this region.',
             ),
             OutlinedButton(
               onPressed: () => reloadTrips(ref),
@@ -129,10 +132,10 @@ class _AdminDashboardState extends ConsumerState<AdminDashboard> {
     }
     if (_section == _Section.home) {
       return PortalHomePage(
-        onOpenDistrict: (d) {
+        onOpenArea: (area) {
           // The list counts today, so the map opens on today as well.
           ref.read(trafficFilterProvider.notifier).showToday();
-          ref.read(selectedDistrictProvider.notifier).select(d);
+          ref.read(selectedAreaProvider.notifier).select(area);
           _open(_Section.map);
         },
       );
@@ -212,13 +215,13 @@ class _Rail extends StatelessWidget {
   }
 }
 
-class _NavigationDrawer extends StatelessWidget {
+class _NavigationDrawer extends ConsumerWidget {
   const _NavigationDrawer({required this.current, required this.onSelected});
   final _Section current;
   final ValueChanged<_Section> onSelected;
 
   @override
-  Widget build(BuildContext context) => Drawer(
+  Widget build(BuildContext context, WidgetRef ref) => Drawer(
         backgroundColor: PortalColors.surface,
         shape: const RoundedRectangleBorder(),
         child: SafeArea(
@@ -230,7 +233,7 @@ class _NavigationDrawer extends StatelessWidget {
             for (final s in _Section.values)
               ListTile(
                 leading: Icon(s.icon),
-                title: Text(s.title),
+                title: Text(s.titleFor(ref.watch(regionProvider))),
                 selected: s == current,
                 selectedColor: PortalColors.accent,
                 selectedTileColor: PortalColors.hover,
@@ -244,18 +247,19 @@ class _NavigationDrawer extends StatelessWidget {
       );
 }
 
-class _AccountMenu extends StatelessWidget {
+class _AccountMenu extends ConsumerWidget {
   const _AccountMenu({required this.account, required this.demo, required this.onLeave});
   final String? account;
   final bool demo;
   final VoidCallback onLeave;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<void>(
+  Widget build(BuildContext context, WidgetRef ref) => PopupMenuButton<void>(
         tooltip: 'Account',
         icon: const Icon(Icons.account_circle_outlined),
         itemBuilder: (_) => [
-          if (account != null) PopupMenuItem(enabled: false, child: Text(account!)),
+          if (account != null)
+            PopupMenuItem(enabled: false, child: Text('$account\n${ref.read(regionProvider).name}')),
           PopupMenuItem(onTap: onLeave, child: Text(demo ? 'Leave sample data' : 'Sign out')),
         ],
       );
@@ -279,9 +283,9 @@ class _StatusBar extends ConsumerWidget {
             ? ('Live', const Color(0xFF2F7D4F))
             : ('Offline, reconnecting', const Color(0xFFB07A12));
     final notes = [
-      if (shown != null) shown < 5 ? 'Under 5 trips match' : '${formatCount(shown)} trips match',
+      if (shown != null) shown < 5 ? 'Under 5 trips match' : '${formatCount(context, shown)} trips match',
       if (!demo && snapshot != null) 'Updated ${DateFormat('h:mm:ss a').format(snapshot.receivedAt)}',
-      if (snapshot?.truncated ?? false) 'Only the newest ${formatCount(snapshot!.trips.length)} trips are loaded',
+      if (snapshot?.truncated ?? false) 'Only the newest ${formatCount(context, snapshot!.trips.length)} trips are loaded',
       'Groups under 5 trips are hidden',
     ];
 
@@ -308,13 +312,14 @@ class _StatusBar extends ConsumerWidget {
   }
 }
 
-class _OdMatrix extends StatelessWidget {
+class _OdMatrix extends ConsumerWidget {
   const _OdMatrix({required this.summary});
   final MobilitySummary summary;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final region = ref.watch(regionProvider);
     return PortalPage(name: 'flows', children: [
       Text('Busiest pairs of areas, each about 1 km wide. Pairs with fewer than 5 trips are hidden.',
           style: theme.textTheme.bodySmall),
@@ -346,9 +351,9 @@ class _OdMatrix extends StatelessWidget {
                   rows: [
                     for (final p in summary.topOd)
                       DataRow(cells: [
-                        DataCell(Text(TamilNadu.nameOf(p.origin))),
-                        DataCell(Text(TamilNadu.nameOf(p.destination))),
-                        DataCell(Text(formatCount(p.trips))),
+                        DataCell(Text(region.nameOf(p.origin))),
+                        DataCell(Text(region.nameOf(p.destination))),
+                        DataCell(Text(formatCount(context, p.trips))),
                         DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(p.dominantMode.icon, size: 18, color: PortalColors.inkMuted),
                           const SizedBox(width: 6),
@@ -366,13 +371,14 @@ class _OdMatrix extends StatelessWidget {
   }
 }
 
-class _TourismTransit extends StatelessWidget {
+class _TourismTransit extends ConsumerWidget {
   const _TourismTransit({required this.summary});
   final MobilitySummary summary;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final region = ref.watch(regionProvider);
     const transit = [TransportMode.bus, TransportMode.metro, TransportMode.train];
     return PortalPage(name: 'transit', children: [
       Text('Public transport share of all trips', style: theme.textTheme.titleMedium),
@@ -397,9 +403,9 @@ class _TourismTransit extends StatelessWidget {
                     child: Row(children: [
                       const Icon(Icons.landscape_outlined, size: 18, color: PortalColors.inkMuted),
                       const SizedBox(width: 10),
-                      Expanded(child: Text(TamilNadu.nameOf(c.zone), style: theme.textTheme.bodyMedium)),
+                      Expanded(child: Text(region.nameOf(c.zone), style: theme.textTheme.bodyMedium)),
                       const SizedBox(width: 8),
-                      Text('${formatCount(c.weight)} trips', style: theme.textTheme.labelLarge),
+                      Text('${formatCount(context, c.weight)} trips', style: theme.textTheme.labelLarge),
                     ]),
                   ),
               ]),

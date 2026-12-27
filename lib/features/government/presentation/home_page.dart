@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../domain/district.dart';
-import '../domain/district_traffic.dart';
+import '../domain/area_traffic.dart';
+import '../domain/region.dart';
+import '../domain/region_config.dart';
 import '../domain/report_tables.dart';
 import '../providers/admin_providers.dart';
 import '../services/report_export.dart';
@@ -13,8 +14,8 @@ import 'widgets/portal_widgets.dart';
 /// Today at a glance. Always live and never filtered, so it means the same
 /// thing whoever is looking at it.
 class PortalHomePage extends ConsumerWidget {
-  const PortalHomePage({super.key, required this.onOpenDistrict});
-  final ValueChanged<District> onOpenDistrict;
+  const PortalHomePage({super.key, required this.onOpenArea});
+  final ValueChanged<Area> onOpenArea;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -26,7 +27,9 @@ class PortalHomePage extends ConsumerWidget {
     final sofar = overview.finished;
     final before = overview.yesterday;
     final worst = overview.mostCongested;
-    final tripsToday = ref.watch(districtTodayProvider);
+    final region = ref.watch(regionProvider).config;
+    final level = region.smallest;
+    final tripsToday = ref.watch(areaTodayProvider(region.levels.length - 1));
 
     return PortalPage(name: 'home', children: [
       Text(DateFormat('EEEE d MMMM').format(now), style: theme.textTheme.headlineMedium),
@@ -41,14 +44,14 @@ class PortalHomePage extends ConsumerWidget {
       PortalPanel(
         child: PortalFigures(minWidth: 190, children: [
           PortalFigure(
-            value: today.hasData ? formatCount(today.trips) : 'Under 5',
+            value: today.hasData ? formatCount(context, today.trips) : 'Under 5',
             label: 'Total trips today',
             note: _change(sofar.trips.toDouble(), before.trips.toDouble()),
           ),
           PortalFigure(
-            value: '${tripsToday.values.where((n) => n > 0).length} of ${District.all.length}',
-            label: 'District coverage',
-            note: 'Districts with 5 or more trips today',
+            value: '${tripsToday.values.where((n) => n > 0).length} of ${tripsToday.length}',
+            label: '${level.title} coverage',
+            note: '${level.titleMany} with 5 or more trips today',
           ),
           PortalFigure(
             value: today.delay == null ? '–' : '${(today.delay! * 100).round()}',
@@ -71,11 +74,11 @@ class PortalHomePage extends ConsumerWidget {
           PortalFigure(
             value: overview.peakHour == null ? '–' : '${hourLabel(overview.peakHour!)} to ${hourLabel(overview.peakHour! + 1)}',
             label: 'Peak travel hour',
-            note: overview.peakHour == null ? null : '${formatCount(overview.hourlyToday[overview.peakHour!])} trips started',
+            note: overview.peakHour == null ? null : '${formatCount(context, overview.hourlyToday[overview.peakHour!])} trips started',
           ),
           PortalFigure(
-            value: worst?.district.name ?? '–',
-            label: 'Most congested district',
+            value: worst?.area.name ?? '–',
+            label: 'Most congested ${level.one}',
             colour: PortalColors.congestion(worst?.level),
             note: worst == null ? 'Too few road trips' : '${percentText(worst.delay, plus: true)} travel time',
           ),
@@ -105,15 +108,15 @@ class PortalHomePage extends ConsumerWidget {
               PortalBar(
                 DateFormat('EEE').format(day),
                 trips,
-                '${DateFormat('EEE d MMM').format(day)}: ${trips == 0 ? 'fewer than 5' : formatCount(trips)} trips',
+                '${DateFormat('EEE d MMM').format(day)}: ${trips == 0 ? 'fewer than 5' : formatCount(context, trips)} trips',
               ),
           ],
         ),
       ),
-      const PortalHeading('Busiest districts today', note: 'Select one to see its heatmap.'),
+      PortalHeading('Busiest ${level.many} today', note: 'Select one to see its heatmap.'),
       PortalPanel(
         padding: EdgeInsets.zero,
-        child: _Busiest(today: tripsToday, onOpen: onOpenDistrict),
+        child: _Busiest(today: tripsToday, level: level, onOpen: onOpenArea),
       ),
     ]);
   }
@@ -128,9 +131,10 @@ class PortalHomePage extends ConsumerWidget {
 }
 
 class _Busiest extends StatelessWidget {
-  const _Busiest({required this.today, required this.onOpen});
-  final Map<District, int> today;
-  final ValueChanged<District> onOpen;
+  const _Busiest({required this.today, required this.level, required this.onOpen});
+  final Map<Area, int> today;
+  final AreaLevel level;
+  final ValueChanged<Area> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +146,7 @@ class _Busiest extends StatelessWidget {
     if (top.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: Text('No district has 5 or more trips yet today.', style: theme.textTheme.bodyMedium),
+        child: Text('No ${level.one} has 5 or more trips yet today.', style: theme.textTheme.bodyMedium),
       );
     }
     return Column(children: [
@@ -156,7 +160,7 @@ class _Busiest extends StatelessWidget {
             child: Row(children: [
               Expanded(child: Text(e.key.name, style: theme.textTheme.titleMedium)),
               const SizedBox(width: 12),
-              Text('${formatCount(e.value)} trips', style: theme.textTheme.labelLarge),
+              Text('${formatCount(context, e.value)} trips', style: theme.textTheme.labelLarge),
               const SizedBox(width: 4),
               const Icon(Icons.chevron_right_rounded, size: 18, color: PortalColors.inkMuted),
             ]),

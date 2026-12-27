@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../domain/district_traffic.dart';
+import '../../domain/area_traffic.dart';
+import '../../providers/admin_providers.dart';
 import '../portal_theme.dart';
 
 /// Flat bordered surface used for every block of figures.
@@ -164,7 +165,7 @@ class PortalBars extends StatelessWidget {
               child: Tooltip(
                 message: b.tooltip,
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (values) Text(b.value == 0 ? '–' : formatCount(b.value), style: style, maxLines: 1),
+                  if (values) Text(b.value == 0 ? '–' : formatCount(context, b.value), style: style, maxLines: 1),
                   Container(
                     constraints: const BoxConstraints(maxWidth: 48),
                     height: 1 + (height - 1) * b.value / max,
@@ -199,8 +200,9 @@ class PortalBars extends StatelessWidget {
   }
 }
 
-/// "1,23,456", grouped the Indian way.
-String formatCount(int n) => NumberFormat.decimalPattern('en_IN').format(n);
+/// "1,23,456" or "123,456", as numbers are written in the region.
+String formatCount(BuildContext context, int n) =>
+    ProviderScope.containerOf(context, listen: false).read(regionProvider).config.count(n);
 
 /// Trips by hour of day. Labels sit in their own row, each wide enough for
 /// three bars, so they never wrap however narrow the chart gets.
@@ -220,7 +222,7 @@ class HourChart extends StatelessWidget {
     final theme = Theme.of(context);
     final max = [...hourly, ...?before].fold<int>(0, (a, b) => b > a ? b : a);
     double tall(int n) => max == 0 ? 1 : 1 + (height - 1) * n / max;
-    String trips(int n) => n == 0 ? 'fewer than 5 trips' : '${formatCount(n)} trips';
+    String trips(int n) => n == 0 ? 'fewer than 5 trips' : '${formatCount(context, n)} trips';
     return Semantics(
       label: peaks.isEmpty
           ? 'Trips by hour. No clear peak.'

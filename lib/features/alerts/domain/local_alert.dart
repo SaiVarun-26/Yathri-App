@@ -36,7 +36,8 @@ abstract interface class AlertsRepository {
   Stream<List<LocalAlert>> watch();
 }
 
-/// Posts alerts to every citizen. Only accounts with the `admin` claim may.
+/// Posts alerts to citizens in one region. Only that region's government
+/// accounts may.
 abstract interface class AlertsPublisher {
   Future<void> publish({
     required AlertType type,

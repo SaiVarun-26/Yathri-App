@@ -10,6 +10,7 @@ import '../../../core/widgets/common_widgets.dart';
 import '../../../core/widgets/soft_card.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../fuel/providers/fuel_providers.dart';
+import '../../government/regions/regions.dart';
 import '../../places/providers/places_providers.dart';
 import '../../rewards/providers/goals_providers.dart';
 import '../../settings/data/settings_repository.dart';
@@ -249,8 +250,12 @@ class _Ledger extends StatelessWidget {
         ])
           row(Icons.check_circle_rounded, AppColors.forest, t),
         const SizedBox(height: 10),
-        Text('Why: the Government uses many anonymous summaries together to plan buses, roads and parking.',
-            style: theme.textTheme.bodySmall),
+        Text(
+          'Why: many anonymous summaries together help plan buses, roads and parking. Each one goes only to the '
+          'government of the region the trip started in, or ended in if it started elsewhere: ${Regions.names}. '
+          'Trips outside these are not sent.',
+          style: theme.textTheme.bodySmall,
+        ),
       ]),
     );
   }
@@ -278,7 +283,7 @@ class _UploadHistoryState extends State<_UploadHistory> {
       return SoftCard(
         child: Text(
           widget.sharing
-              ? 'Sharing is on. Your next finished trip will be shared and listed here.'
+              ? 'Sharing is on. Your next finished trip in ${Regions.names} will be shared and listed here.'
               : 'Nothing has been shared. Sharing is off.',
           style: theme.textTheme.bodyMedium,
         ),

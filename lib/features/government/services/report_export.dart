@@ -5,8 +5,9 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/pdf_writer.dart';
-import '../domain/district_traffic.dart';
+import '../domain/area_traffic.dart';
 import '../domain/mobility_analytics.dart';
+import '../domain/region_config.dart';
 import '../domain/report_tables.dart';
 import '../domain/travel_totals.dart';
 
@@ -14,16 +15,19 @@ import '../domain/travel_totals.dart';
 @immutable
 class ReportData {
   const ReportData({
+    required this.region,
     required this.filter,
     required this.createdAt,
     required this.totals,
     required this.summary,
     required this.weekday,
     required this.weekend,
-    required this.districts,
+    required this.areas,
     required this.months,
     required this.sample,
   });
+
+  final RegionConfig region;
 
   /// In words, from [describeFilter].
   final String filter;
@@ -32,7 +36,7 @@ class ReportData {
   final MobilitySummary summary;
   final TravelTotals weekday;
   final TravelTotals weekend;
-  final List<DistrictTraffic> districts;
+  final List<AreaTraffic> areas;
   final List<(DateTime, TravelTotals)> months;
   final bool sample;
 }
@@ -59,7 +63,7 @@ abstract final class ReportExport {
 
   static Uint8List buildPdf(ReportData d) {
     final pdf = PdfWriter()..addPage();
-    final count = NumberFormat.decimalPattern('en_IN');
+    final level = d.region.smallest;
     var y = 52.0;
 
     void heading(String s) {
@@ -68,7 +72,7 @@ abstract final class ReportExport {
       y += 8;
     }
 
-    pdf.text('Tamil Nadu mobility report', _left, y, size: 18, bold: true);
+    pdf.text('${d.region.name} mobility report', _left, y, size: 18, bold: true);
     y += 16;
     pdf.text(d.filter, _left, y, size: 10, colour: _muted);
     y += 13;
@@ -83,8 +87,8 @@ abstract final class ReportExport {
     // Headline figures, four to a row.
     final t = d.totals;
     final figures = [
-      (t.hasData ? count.format(t.trips) : 'Under 5', 'Trips'),
-      ('${count.format(t.km.round())} km', 'Distance travelled'),
+      (t.hasData ? d.region.count(t.trips) : 'Under 5', 'Trips'),
+      ('${d.region.count(t.km.round())} km', 'Distance travelled'),
       (minutesText(t.avgMinutes), 'Average trip'),
       (t.speedKmh == null ? '–' : '${t.speedKmh!.round()} km/h', 'Average road speed'),
       (percentText(t.delay, plus: true), 'Extra travel time'),
@@ -126,41 +130,41 @@ abstract final class ReportExport {
 
     heading('Weekdays and weekends');
     y = _table(pdf, y, const ['', ..._columns], [
-      ['Monday to Friday', ..._row(d.weekday)],
-      ['Saturday and Sunday', ..._row(d.weekend)],
+      ['Monday to Friday', ..._row(d.region, d.weekday)],
+      ['Saturday and Sunday', ..._row(d.region, d.weekend)],
     ]);
 
     if (d.months.length > 1) {
       heading('Monthly trend');
       y = _table(pdf, y, const ['Month', ..._columns], [
-        for (final (month, totals) in d.months) [DateFormat('MMM y').format(month), ..._row(totals)],
+        for (final (month, totals) in d.months) [DateFormat('MMM y').format(month), ..._row(d.region, totals)],
       ]);
     }
 
-    heading('Districts, busiest first');
-    final shown = d.districts.where((x) => x.hasData).toList();
-    y = _table(pdf, y, const ['District', ..._columns], [
-      for (final x in shown) [x.district.name, ..._row(x.totals)],
+    heading('${level.titleMany}, busiest first');
+    final shown = d.areas.where((x) => x.hasData).toList();
+    y = _table(pdf, y, [level.title, ..._columns], [
+      for (final x in shown) [x.area.name, ..._row(d.region, x.totals)],
     ]);
-    if (shown.length < d.districts.length) {
+    if (shown.length < d.areas.length) {
       y += 14;
       if (y > PdfWriter.height - 60) {
         pdf.addPage();
         y = 60;
       }
-      pdf.text('${d.districts.length - shown.length} districts had fewer than 5 trips and are not listed.', _left, y,
+      pdf.text('${d.areas.length - shown.length} ${level.many} had fewer than 5 trips and are not listed.', _left, y,
           colour: _muted);
     }
 
-    return (pdf..footers()).save(title: 'Tamil Nadu mobility report');
+    return (pdf..footers()).save(title: '${d.region.name} mobility report');
   }
 
   static const _columns = ['Trips', 'Avg km', 'Avg min', 'Road km/h', 'Extra time', 'Public', 'CO₂'];
 
-  static List<String> _row(TravelTotals t) => !t.hasData
+  static List<String> _row(RegionConfig region, TravelTotals t) => !t.hasData
       ? const ['Under 5', '–', '–', '–', '–', '–', '–']
       : [
-          NumberFormat.decimalPattern('en_IN').format(t.trips),
+          region.count(t.trips),
           t.avgKm!.toStringAsFixed(1),
           t.avgMinutes == null ? '–' : '${t.avgMinutes!.round()}',
           t.speedKmh == null ? '–' : '${t.speedKmh!.round()}',

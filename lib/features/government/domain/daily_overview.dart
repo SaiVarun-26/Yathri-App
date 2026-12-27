@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import 'anonymous_trip_summary.dart';
-import 'district_traffic.dart';
+import 'area_traffic.dart';
+import 'region.dart';
 import 'travel_totals.dart';
 
 /// Today at a glance, set against the same hours of yesterday.
@@ -30,7 +31,7 @@ class DailyOverview {
   final List<int> hourlyToday;
   final List<int> hourlyYesterday;
   final int? peakHour;
-  final DistrictTraffic? mostCongested;
+  final AreaTraffic? mostCongested;
 
   /// Trips on each of the last seven days, oldest first, today included.
   final List<(DateTime, int)> lastDays;
@@ -38,7 +39,8 @@ class DailyOverview {
   factory DailyOverview.build(
     List<AnonymousTripSummary> trips,
     CongestionModel model,
-    DateTime now, {
+    DateTime now,
+    Region region, {
     int minGroupSize = 5,
   }) {
     DateTime day(int back) => DateTime(now.year, now.month, now.day - back);
@@ -64,8 +66,8 @@ class DailyOverview {
       if (hours[h] > hours[peak]) peak = h;
     }
 
-    DistrictTraffic? worst;
-    for (final d in DistrictTrafficBuilder.build(today, model, minGroupSize: minGroupSize)) {
+    AreaTraffic? worst;
+    for (final d in AreaTrafficBuilder.build(today, model, region, minGroupSize: minGroupSize)) {
       final delay = d.delay;
       if (delay != null && delay > (worst?.delay ?? 0)) worst = d;
     }

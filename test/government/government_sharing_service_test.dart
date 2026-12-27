@@ -2,25 +2,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
 import 'package:yathri/features/government/domain/anonymous_trip_summary.dart';
+import 'package:yathri/features/government/domain/region_config.dart';
 import 'package:yathri/features/government/services/government_sharing_service.dart';
 import 'package:yathri/features/transparency/data/transparency_repository.dart';
 import 'package:yathri/features/transparency/domain/transparency_log.dart';
+import 'package:yathri/features/trips/domain/zone.dart';
 
 import '../fixtures.dart';
 
 class _Uploader implements GovTripUploader {
   _Uploader({this.offline = false});
   final bool offline;
-  final sent = <AnonymousTripSummary>[];
+  final sent = <(String, AnonymousTripSummary)>[];
 
   @override
-  Future<void> upload(AnonymousTripSummary summary) async {
+  Future<void> upload(RegionConfig region, AnonymousTripSummary summary) async {
     if (offline) throw Exception('offline');
-    sent.add(summary);
+    sent.add((region.name, summary));
   }
 }
 
 void main() {
+  setUpAll(useRegionFiles);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   GovernmentSharingService service(_Uploader uploader) =>
@@ -45,6 +48,22 @@ void main() {
     final log = shared(r.logs).single;
     expect(log.fields, ['Origin zone', 'Destination zone', 'Mode', 'Distance', 'Duration', 'Date and hour']);
     expect(log.detail, contains('8.5 km in about 20 min, 27 Dec around 9 AM'));
+    expect(log.detail, contains('Sent to: Tamil Nadu.'));
+  });
+
+  test('sends each trip to the one government it belongs to', () async {
+    Future<List<String>> sentFor(Zone from, Zone to) async {
+      final up = _Uploader();
+      final r = await service(up).process(trip(from: from, to: to), consented: true);
+      expect(r.trip.sharedWithGovernment, up.sent.isNotEmpty);
+      return [for (final (region, _) in up.sent) region];
+    }
+
+    expect(await sentFor(guindy, velachery), ['Tamil Nadu']);
+    expect(await sentFor(colombo, kandy), ['Sri Lanka']);
+    expect(await sentFor(guindy, colombo), ['Tamil Nadu'], reason: 'the one it started in');
+    expect(await sentFor(bengaluru, salem), ['Tamil Nadu'], reason: 'the one it ended in');
+    expect(await sentFor(bengaluru, bengaluru), isEmpty, reason: 'no government here receives trips');
   });
 
   test('leaves the trip unshared when the upload fails, so it is retried', () async {

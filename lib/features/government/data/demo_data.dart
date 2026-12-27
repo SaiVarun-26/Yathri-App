@@ -1,11 +1,10 @@
 import 'dart:math' as math;
 
-import '../../../core/utils/india_time.dart';
+import '../../../core/utils/local_clock.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/zone.dart';
 import '../domain/anonymous_trip_summary.dart';
-import '../domain/district.dart';
-import '../domain/tamil_nadu.dart';
+import '../domain/region.dart';
 
 /// Synthetic trips for exploring the portal without a backend. Shown only
 /// when the user asks for sample data, always labelled as such, and never
@@ -13,22 +12,22 @@ import '../domain/tamil_nadu.dart';
 abstract final class DemoData {
   /// Sample days always look like early evening, so "today" has something in
   /// it whatever time the portal is opened.
-  static DateTime clock() {
-    final now = IndiaTime.now();
+  static DateTime now(LocalClock clock) {
+    final now = clock.now();
     return now.hour >= 18 ? now : DateTime(now.year, now.month, now.day - 1, 18, 40);
   }
 
-  static List<AnonymousTripSummary> generate({int days = 30, int seed = 7}) {
+  static List<AnonymousTripSummary> generate(Region region, {int days = 30, int seed = 7}) {
     final count = 470 * days;
     final rnd = math.Random(seed);
-    final now = clock();
+    final now = DemoData.now(region.config.clock);
     final out = <AnonymousTripSummary>[];
 
-    // The main cities, and one town for every district without one.
+    // The main cities, and one town for every area without one.
     final towns = [
-      ...TamilNadu.cities,
-      for (final d in District.all)
-        if (!TamilNadu.cities.any((c) => d.contains(c.lat, c.lng))) City(d.id, d.name, d.lat, d.lng, 5),
+      ...region.cities,
+      for (final a in region.smallest)
+        if (!region.cities.any((c) => region.of(Zone.fromLatLng(c.lat, c.lng)) == a)) City(a.name, a.lat, a.lng, 5),
     ];
 
     // Bigger cities produce more trips.
@@ -49,13 +48,15 @@ abstract final class DemoData {
       for (final c in towns)
         c: () {
           final list = [
-            for (final l in TamilNadu.localities)
+            for (final l in region.localities)
               if ((l.lat - c.lat).abs() * 111 < c.radiusKm && (l.lng - c.lng).abs() * 109 < c.radiusKm) (l.lat, l.lng),
           ];
           while (list.length < 6 + c.radiusKm ~/ 2) {
             final reach = c.radiusKm * 0.75 * rnd.nextDouble();
             final angle = rnd.nextDouble() * 2 * math.pi;
-            list.add((c.lat + reach * math.cos(angle) / 111, c.lng + reach * math.sin(angle) / 109));
+            final (lat, lng) = (c.lat + reach * math.cos(angle) / 111, c.lng + reach * math.sin(angle) / 109);
+            // Not in the sea, for towns on the coast.
+            if (region.at(lat, lng) != null || rnd.nextInt(20) == 0) list.add((lat, lng));
           }
           return list;
         }(),

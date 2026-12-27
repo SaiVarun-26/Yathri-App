@@ -6,9 +6,11 @@ import 'package:yathri/features/alerts/data/firebase_alerts_repository.dart';
 import 'package:yathri/features/alerts/domain/local_alert.dart';
 import 'package:yathri/features/government/data/gov_trip_reader.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
+import 'package:yathri/features/government/domain/area_traffic.dart';
 import 'package:yathri/features/government/domain/daily_overview.dart';
-import 'package:yathri/features/government/domain/district.dart';
-import 'package:yathri/features/government/domain/district_traffic.dart';
+import 'package:yathri/features/government/domain/region.dart';
+import 'package:yathri/features/government/regions/sri_lanka.dart';
+import 'package:yathri/features/government/regions/tamil_nadu.dart';
 import 'package:yathri/features/government/services/government_sharing_service.dart';
 import 'package:yathri/features/rewards/data/offers_repository.dart';
 import 'package:yathri/features/transparency/data/transparency_repository.dart';
@@ -27,6 +29,8 @@ import 'fixtures.dart';
 /// finished trip on a phone to the figures on the Government dashboard.
 void main() {
   late FakeDatabase db;
+  late Region region;
+  setUpAll(() async => region = await loadRegion(tamilNadu));
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     db = FakeDatabase();
@@ -75,14 +79,14 @@ void main() {
     expect(entry.route, isNotEmpty, reason: 'the route stays on the phone');
     expect(entry.sharedWithGovernment, isTrue);
 
-    final snapshot = await GovTripReader(db).load(from: DateTime(2026, 12, 27));
+    final snapshot = await GovTripReader(db, region).load(from: DateTime(2026, 12, 27));
     final now = DateTime(2026, 12, 27, 10);
-    final overview = DailyOverview.build(snapshot.trips, CongestionModel.learn(snapshot.trips), now);
+    final overview = DailyOverview.build(snapshot.trips, CongestionModel.learn(snapshot.trips), now, region);
     expect(overview.today.trips, 6);
     expect(overview.today.avgKm, 6);
     expect(overview.today.avgMinutes, 10);
     expect(overview.hourlyToday[9], 6);
-    final heat = DistrictTrafficBuilder.heat(snapshot.trips, District.byId('chennai')!);
+    final heat = AreaTrafficBuilder.heat(snapshot.trips, region, region.byId('chennai')!);
     expect({for (final c in heat) c.zone.id: c.weight}, {'1300_8021': 6, '1306_8021': 6});
 
     // The Privacy page describes the very record the server holds.
@@ -101,24 +105,24 @@ void main() {
       await service.process(trip(), consented: true);
     }
 
-    final snapshot = await GovTripReader(db).load(from: DateTime(2026, 12, 27));
+    final snapshot = await GovTripReader(db, region).load(from: DateTime(2026, 12, 27));
     expect(snapshot.trips, hasLength(6));
 
     final now = DateTime(2026, 12, 27, 10);
     final model = CongestionModel.learn(snapshot.trips);
-    final overview = DailyOverview.build(snapshot.trips, model, now);
+    final overview = DailyOverview.build(snapshot.trips, model, now, region);
     expect(overview.today.trips, 6);
     expect(overview.today.avgKm, 8.5);
     expect(overview.peakHour, 9);
-    final busiest = DistrictTrafficBuilder.build(snapshot.trips, model).first;
-    expect(busiest.district, District.byId('chennai'));
+    final busiest = AreaTrafficBuilder.build(snapshot.trips, model, region).first;
+    expect(busiest.area, region.byId('chennai'));
     expect(busiest.trips, 6);
   });
 
   test('only the agreed fields ever reach the server', () async {
     await phone().process(trip(), consented: true);
     final (path, record) = db.writes.first;
-    expect(path, matches(RegExp(r'^gov/trips/[0-9a-f]{8}-[0-9a-f-]{27}$')));
+    expect(path, matches(RegExp(r'^regions/india_tamil-nadu/trips/[0-9a-f]{8}-[0-9a-f-]{27}$')));
     expect(record, {
       'originZone': '1300_8021',
       'destinationZone': '1297_8022',
@@ -128,6 +132,30 @@ void main() {
       'durationMin': 20,
     });
     expect(db.writes, hasLength(1));
+  });
+
+  test('each government receives only trips in its own region', () async {
+    final lanka = await loadRegion(sriLanka);
+    for (var i = 0; i < 3; i++) {
+      await phone().process(trip(), consented: true);
+    }
+    await phone().process(trip(from: colombo, to: kandy), consented: true);
+    await phone().process(trip(from: bengaluru, to: bengaluru), consented: true);
+    expect(db.writes, hasLength(4), reason: 'the Bengaluru trip stays on the phone');
+
+    final day = DateTime(2026, 12, 27);
+    expect((await GovTripReader(db, region).load(from: day)).trips, hasLength(3));
+    expect([for (final t in (await GovTripReader(db, lanka).load(from: day)).trips) t.originZone], [colombo]);
+  });
+
+  test('a dashboard ignores records that do not belong to its region', () async {
+    final lanka = await loadRegion(sriLanka);
+    // Written straight to the wrong place, as only a faulty app would.
+    await FirebaseGovTripUploader(db).upload(sriLanka, summary(at: DateTime(2026, 12, 27, 9)));
+    await FirebaseGovTripUploader(db)
+        .upload(sriLanka, summary(from: colombo, to: kandy, at: DateTime(2026, 12, 27, 9)));
+    final shown = (await GovTripReader(db, lanka).load(from: DateTime(2026, 12, 27))).trips;
+    expect([for (final t in shown) t.originZone], [colombo]);
   });
 
   test('nothing is sent without consent', () async {
@@ -144,7 +172,7 @@ void main() {
 
   test('the dashboard updates by itself and respects its dates', () async {
     final counts = <int>[];
-    final sub = GovTripReader(db)
+    final sub = GovTripReader(db, region)
         .watch(from: DateTime(2026, 12, 27), to: DateTime(2026, 12, 28))
         .listen((s) => counts.add(s.trips.length));
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -157,8 +185,8 @@ void main() {
 
   test('one bad record does not hide the others', () async {
     await phone().process(trip(), consented: true);
-    db.write('gov/trips/broken', {'hour': DateTime.utc(2026, 12, 27, 5).millisecondsSinceEpoch, 'originZone': 7});
-    final snapshot = await GovTripReader(db).load(from: DateTime(2026, 12, 27));
+    db.write('${tamilNadu.dataPath}/trips/broken', {'hour': DateTime.utc(2026, 12, 27, 5).millisecondsSinceEpoch, 'originZone': 7});
+    final snapshot = await GovTripReader(db, region).load(from: DateTime(2026, 12, 27));
     expect(snapshot.trips, hasLength(1));
   });
 
@@ -166,7 +194,7 @@ void main() {
     for (var i = 0; i < 3; i++) {
       await phone().process(trip(), consented: true);
     }
-    final snapshot = await GovTripReader(db, limit: 2).load(from: DateTime(2026, 12, 27));
+    final snapshot = await GovTripReader(db, region, limit: 2).load(from: DateTime(2026, 12, 27));
     expect(snapshot.trips, hasLength(2));
     expect(snapshot.truncated, isTrue);
   });
@@ -182,7 +210,7 @@ void main() {
   });
 
   test('an advisory reaches citizens and can be withdrawn', () async {
-    final alerts = FirebaseAlertsRepository(db);
+    final alerts = FirebaseAlertsRepository(db, tamilNadu);
     await alerts.publish(
       type: AlertType.weather,
       title: 'Heavy rain',
@@ -193,6 +221,7 @@ void main() {
     expect(seen.title, 'Heavy rain');
     expect(seen.type, AlertType.weather);
     expect(seen.isActive(DateTime.now()), isTrue);
+    expect(await FirebaseAlertsRepository(db, sriLanka).watch().first, isEmpty, reason: 'another government');
     await alerts.withdraw(seen.id);
     expect(await alerts.watch().first, isEmpty);
   });

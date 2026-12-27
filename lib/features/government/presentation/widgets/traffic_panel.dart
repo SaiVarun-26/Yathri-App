@@ -4,23 +4,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../trips/presentation/mode_visuals.dart';
-import '../../domain/district.dart';
-import '../../domain/district_traffic.dart';
-import '../../domain/tamil_nadu.dart';
+import '../../domain/area_traffic.dart';
+import '../../domain/region.dart';
 import '../../domain/travel_totals.dart';
 import '../../providers/admin_providers.dart';
 import '../../services/report_export.dart';
 import '../portal_theme.dart';
-import 'district_hover_card.dart';
+import 'area_hover_card.dart';
 import 'portal_widgets.dart';
 
-/// Figures beside the map: every district for the state, or one in detail.
+/// Figures beside the map: every area inside the open one, or the smallest
+/// areas in detail.
 class TrafficPanel extends ConsumerWidget {
   const TrafficPanel({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final district = ref.watch(selectedDistrictProvider);
+    final area = ref.watch(selectedAreaProvider);
+    final closest = area != null && ref.watch(regionProvider).childrenOf(area).isEmpty;
     return ColoredBox(
       color: PortalColors.surface,
       child: AnimatedSwitcher(
@@ -30,39 +31,62 @@ class TrafficPanel extends ConsumerWidget {
           fit: StackFit.expand,
           children: [...previous, ?current],
         ),
-        child: district == null
-            ? const _StatePanel(key: ValueKey('state'))
-            : _DistrictPanel(key: ValueKey(district.id), district: district),
+        child: closest
+            ? _AreaPanel(key: ValueKey(area.id), area: area)
+            : _OverviewPanel(key: ValueKey(area?.id), inside: area),
       ),
     );
   }
 }
 
-class _StatePanel extends ConsumerWidget {
-  const _StatePanel({super.key});
+/// Goes one level up from [from].
+class _BackButton extends ConsumerWidget {
+  const _BackButton(this.from);
+  final Area from;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 8)),
+          onPressed: () => ref.read(selectedAreaProvider.notifier).select(from.parent),
+          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+          label: Text(from.parent?.name ?? ref.watch(regionProvider).name),
+        ),
+      );
+}
+
+/// The whole region, or an area with smaller ones inside it.
+class _OverviewPanel extends ConsumerWidget {
+  const _OverviewPanel({super.key, required this.inside});
+  final Area? inside;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final districts = ref.watch(districtTrafficProvider);
-    final trips = ref.watch(filteredTripsProvider).value ?? const [];
+    final region = ref.watch(regionProvider);
+    final level = region.levelInside(inside);
+    final next = region.config.levels.elementAtOrNull(inside == null ? 1 : inside!.level + 2);
+    final areas = ref.watch(areaTrafficProvider(inside));
+    final trips = ref.watch(tripsInProvider(inside));
     final totals = TravelTotals.of(trips, ref.watch(congestionModelProvider));
-    final visible = districts.where((c) => c.hasData).toList();
-    final hidden = districts.where((c) => !c.hasData).map((c) => c.district.name).toList();
+    final visible = areas.where((c) => c.hasData).toList();
+    final hidden = areas.where((c) => !c.hasData).map((c) => c.area.name).toList();
     final delay = totals.delay;
     final speed = totals.speedKmh;
 
     return ListView(
-      key: const PageStorageKey('portal-state'),
+      key: PageStorageKey('portal-overview-${inside?.id}'),
       padding: const EdgeInsets.symmetric(vertical: 16),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Tamil Nadu', style: theme.textTheme.headlineMedium),
+            if (inside != null) _BackButton(inside!),
+            Text(inside?.name ?? region.name, style: theme.textTheme.headlineMedium),
             const SizedBox(height: 16),
             PortalFigures(minWidth: 124, children: [
-              PortalFigure(value: trips.length < 5 ? 'Under 5' : formatCount(trips.length), label: 'Trips'),
+              PortalFigure(value: trips.length < 5 ? 'Under 5' : formatCount(context, trips.length), label: 'Trips'),
               PortalFigure(value: speed == null ? '–' : '${speed.round()} km/h', label: 'Average road speed'),
               PortalFigure(
                 value: delay == null ? '–' : '+${(delay * 100).round()}%',
@@ -70,12 +94,15 @@ class _StatePanel extends ConsumerWidget {
                 colour: PortalColors.congestion(delay == null ? null : CongestionLevel.of(delay)),
               ),
               PortalFigure(value: minutesText(totals.avgMinutes), label: 'Average travel time'),
-              PortalFigure(value: '${visible.length} of ${districts.length}', label: 'Districts with data'),
+              PortalFigure(value: '${visible.length} of ${areas.length}', label: '${level.titleMany} with data'),
             ]),
-            const PortalHeading('Districts', note: 'Select one to see its heatmap.'),
+            PortalHeading(
+              level.titleMany,
+              note: 'Select one to see its ${next?.many ?? 'heatmap'}.',
+            ),
           ]),
         ),
-        for (final c in visible) _DistrictRow(traffic: c),
+        for (final c in visible) _AreaRow(traffic: c),
         if (hidden.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -89,25 +116,25 @@ class _StatePanel extends ConsumerWidget {
   }
 }
 
-class _DistrictRow extends ConsumerWidget {
-  const _DistrictRow({required this.traffic});
-  final DistrictTraffic traffic;
+class _AreaRow extends ConsumerWidget {
+  const _AreaRow({required this.traffic});
+  final AreaTraffic traffic;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final t = traffic;
-    final hovered = ref.watch(hoveredDistrictProvider.select((c) => c == t.district));
+    final hovered = ref.watch(hoveredAreaProvider.select((c) => c == t.area));
     return Material(
       color: hovered ? PortalColors.hover : Colors.transparent,
       child: InkWell(
         onTap: () {
-          ref.read(hoveredDistrictProvider.notifier).clear(t.district);
-          ref.read(selectedDistrictProvider.notifier).select(t.district);
+          ref.read(hoveredAreaProvider.notifier).clear(t.area);
+          ref.read(selectedAreaProvider.notifier).select(t.area);
         },
         onHover: (over) {
-          final notifier = ref.read(hoveredDistrictProvider.notifier);
-          over ? notifier.set(t.district) : notifier.clear(t.district);
+          final notifier = ref.read(hoveredAreaProvider.notifier);
+          over ? notifier.set(t.area) : notifier.clear(t.area);
         },
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
@@ -116,14 +143,14 @@ class _DistrictRow extends ConsumerWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t.district.name, style: theme.textTheme.titleMedium),
+                Text(t.area.name, style: theme.textTheme.titleMedium),
                 const SizedBox(height: 2),
                 CongestionTag(t.level),
               ]),
             ),
             const SizedBox(width: 12),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text('${formatCount(t.trips)} trips', style: theme.textTheme.labelLarge),
+              Text('${formatCount(context, t.trips)} trips', style: theme.textTheme.labelLarge),
               const SizedBox(height: 2),
               Text(
                 t.avgSpeedKmh == null ? 'Speed not known' : '${t.avgSpeedKmh!.round()} km/h',
@@ -139,16 +166,17 @@ class _DistrictRow extends ConsumerWidget {
   }
 }
 
-class _DistrictPanel extends ConsumerWidget {
-  const _DistrictPanel({super.key, required this.district});
-  final District district;
+class _AreaPanel extends ConsumerWidget {
+  const _AreaPanel({super.key, required this.area});
+  final Area area;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final t = ref.watch(districtTrafficProvider).firstWhere((c) => c.district == district);
-    final detail = ref.watch(districtDetailProvider(district));
-    final hours = ref.watch(dayHoursProvider(district));
+    final region = ref.watch(regionProvider);
+    final t = ref.watch(areaTrafficProvider(area.parent)).firstWhere((c) => c.area == area);
+    final detail = ref.watch(areaDetailProvider(area));
+    final hours = ref.watch(dayHoursProvider(area));
     final modes = detail.summary.modeShare.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final net = t.netMovement;
     final scale = math.max(1, ref.watch(mapScaleProvider));
@@ -156,16 +184,8 @@ class _DistrictPanel extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            style: TextButton.styleFrom(padding: const EdgeInsets.only(right: 8)),
-            onPressed: () => ref.read(selectedDistrictProvider.notifier).select(null),
-            icon: const Icon(Icons.arrow_back_rounded, size: 18),
-            label: const Text('Tamil Nadu'),
-          ),
-        ),
-        Text(district.name, style: theme.textTheme.headlineMedium),
+        _BackButton(area),
+        Text(area.name, style: theme.textTheme.headlineMedium),
         const SizedBox(height: 4),
         CongestionTag(t.level),
         const SizedBox(height: 16),
@@ -176,7 +196,7 @@ class _DistrictPanel extends ConsumerWidget {
           )
         else ...[
           PortalFigures(minWidth: 124, children: [
-            PortalFigure(value: formatCount(t.trips), label: 'Trips'),
+            PortalFigure(value: formatCount(context, t.trips), label: 'Trips'),
             PortalFigure(
               value: t.avgSpeedKmh == null ? '–' : '${t.avgSpeedKmh!.round()} km/h',
               label: 'Average road speed',
@@ -188,12 +208,12 @@ class _DistrictPanel extends ConsumerWidget {
             ),
             PortalFigure(value: minutesText(t.avgMinutes), label: 'Average travel time'),
             PortalFigure(
-              value: net == null ? '–' : '${net > 0 ? '+' : net < 0 ? '−' : ''}${formatCount(net.abs())}',
+              value: net == null ? '–' : '${net > 0 ? '+' : net < 0 ? '−' : ''}${formatCount(context, net.abs())}',
               label: 'Net arrivals',
             ),
           ]),
           const PortalHeading('Population movement'),
-          Text('${movementText(t)}, counting trips that cross the district border.', style: theme.textTheme.bodyMedium),
+          Text('${movementText(context, t)}, counting trips that cross the ${region.config.levels[area.level].one} border.', style: theme.textTheme.bodyMedium),
           const PortalHeading('Trips by hour'),
           HourChart(hourly: hours.hourly, peaks: hours.marked, height: 90),
           const PortalHeading('How people travel'),
@@ -215,9 +235,9 @@ class _DistrictPanel extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Expanded(child: Text(TamilNadu.nameOf(cell.zone), style: theme.textTheme.bodyMedium)),
+                Expanded(child: Text(region.nameOf(cell.zone), style: theme.textTheme.bodyMedium)),
                 const SizedBox(width: 8),
-                Text(formatCount(cell.weight), style: theme.textTheme.labelLarge),
+                Text(formatCount(context, cell.weight), style: theme.textTheme.labelLarge),
               ]),
             ),
           const SizedBox(height: 16),

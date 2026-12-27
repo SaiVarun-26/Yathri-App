@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
-import 'district_traffic.dart';
+import 'area_traffic.dart';
 import 'mobility_analytics.dart';
-import 'tamil_nadu.dart';
+import 'region.dart';
+import 'region_config.dart';
 import 'traffic_filter.dart';
 import 'travel_totals.dart';
 
@@ -58,14 +59,14 @@ abstract final class ReportTables {
         t.hasData ? _round(t.co2Kg) : null,
       ];
 
-  static ReportTable districts(List<DistrictTraffic> all) => ReportTable('districts', [
-        'District',
+  static ReportTable areas(List<AreaTraffic> all, AreaLevel level) => ReportTable(level.many, [
+        level.title,
         ..._totals,
         'Congestion',
         'Trips in',
         'Trips out',
       ], [
-        for (final d in all) [d.district.name, ..._row(d.totals), d.level?.label, d.inbound, d.outbound],
+        for (final a in all) [a.area.name, ..._row(a.totals), a.level?.label, a.inbound, a.outbound],
       ]);
 
   static ReportTable hours(MobilitySummary s) => ReportTable('hours', const [
@@ -90,7 +91,7 @@ abstract final class ReportTables {
           [e.key.label, _round(e.value * 100)],
       ]);
 
-  static ReportTable flows(MobilitySummary s) => ReportTable('origin-destination', const [
+  static ReportTable flows(MobilitySummary s, Region region) => ReportTable('origin-destination', const [
         'Origin area',
         'Destination area',
         'Origin zone',
@@ -101,8 +102,8 @@ abstract final class ReportTables {
       ], [
         for (final p in s.topOd)
           [
-            TamilNadu.nameOf(p.origin),
-            TamilNadu.nameOf(p.destination),
+            region.nameOf(p.origin),
+            region.nameOf(p.destination),
             p.origin.id,
             p.destination.id,
             p.trips,

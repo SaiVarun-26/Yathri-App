@@ -207,7 +207,7 @@ class _Consent extends StatelessWidget {
         Text('Help plan better roads', style: theme.textTheme.displaySmall),
         const SizedBox(height: 12),
         Text(
-          'You can contribute anonymous trip summaries so the Government can plan buses, roads and parking. This is optional and off by default.',
+          'You can contribute anonymous trip summaries so the government of the region you travel in can plan buses, roads and parking. This is optional and off by default.',
           style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.inkMuted),
         ),
         const SizedBox(height: 24),

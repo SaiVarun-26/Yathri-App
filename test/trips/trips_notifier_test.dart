@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yathri/features/auth/providers/auth_providers.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
 import 'package:yathri/features/government/domain/anonymous_trip_summary.dart';
+import 'package:yathri/features/government/domain/region_config.dart';
+import 'package:yathri/features/government/regions/tamil_nadu.dart';
 import 'package:yathri/features/government/services/government_sharing_service.dart';
 import 'package:yathri/features/transparency/data/transparency_repository.dart';
 import 'package:yathri/features/transparency/providers/transparency_providers.dart';
@@ -51,7 +53,7 @@ class _SlowUploader implements GovTripUploader {
   var gate = Completer<void>();
 
   @override
-  Future<void> upload(AnonymousTripSummary summary) async {
+  Future<void> upload(RegionConfig region, AnonymousTripSummary summary) async {
     sent.add(summary);
     await gate.future;
   }
@@ -83,6 +85,7 @@ void main() {
   /// The app is open and idle, sharing is on, and a trip has just finished
   /// whose upload is still under way.
   setUp(() async {
+    await loadRegion(tamilNadu);
     SharedPreferences.setMockInitialValues({'share_anonymously': true, 'consent_since_ms': 0});
     repo = _Repo();
     uploader = _SlowUploader();

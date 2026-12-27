@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../../../core/utils/india_time.dart';
 import '../../domain/traffic_filter.dart';
 import '../../providers/admin_providers.dart';
 import '../portal_theme.dart';
@@ -15,7 +14,7 @@ class TrafficFilterBar extends ConsumerWidget {
   Future<void> _pickDates(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(trafficFilterProvider.notifier);
     final filter = ref.read(trafficFilterProvider);
-    final now = IndiaTime.now();
+    final now = ref.read(regionProvider).config.clock.now();
     final today = DateTime(now.year, now.month, now.day);
     final from = filter.customFrom;
     final to = filter.customTo;
@@ -30,7 +29,7 @@ class TrafficFilterBar extends ConsumerWidget {
       helpText: 'Choose dates',
       builder: (context, dialog) => Localizations.override(
         context: context,
-        delegates: const [_IndianDatesDelegate()],
+        delegates: const [_DayFirstDatesDelegate()],
         child: dialog,
       ),
     );
@@ -165,10 +164,10 @@ class _Option extends StatelessWidget {
   }
 }
 
-/// Typed dates read day/month/year, as they are written in India. Flutter's
-/// built-in English text expects the American order.
-class _IndianDates extends DefaultMaterialLocalizations {
-  const _IndianDates();
+/// Typed dates read day/month/year, as every client so far writes them.
+/// Flutter's built-in English text expects the American order.
+class _DayFirstDates extends DefaultMaterialLocalizations {
+  const _DayFirstDates();
 
   static final _format = DateFormat('dd/MM/yyyy');
 
@@ -189,15 +188,15 @@ class _IndianDates extends DefaultMaterialLocalizations {
   }
 }
 
-class _IndianDatesDelegate extends LocalizationsDelegate<MaterialLocalizations> {
-  const _IndianDatesDelegate();
+class _DayFirstDatesDelegate extends LocalizationsDelegate<MaterialLocalizations> {
+  const _DayFirstDatesDelegate();
 
   @override
   bool isSupported(Locale locale) => true;
 
   @override
-  Future<MaterialLocalizations> load(Locale locale) => SynchronousFuture(const _IndianDates());
+  Future<MaterialLocalizations> load(Locale locale) => SynchronousFuture(const _DayFirstDates());
 
   @override
-  bool shouldReload(_IndianDatesDelegate old) => false;
+  bool shouldReload(_DayFirstDatesDelegate old) => false;
 }

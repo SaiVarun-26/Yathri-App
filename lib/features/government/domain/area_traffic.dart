@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../trips/domain/transport_mode.dart';
 import '../../trips/domain/zone.dart';
 import 'anonymous_trip_summary.dart';
-import 'district.dart';
+import 'region.dart';
 import 'mobility_analytics.dart';
 import 'traffic_filter.dart';
 import 'travel_totals.dart';
@@ -103,23 +103,27 @@ class CongestionModel {
   }
 }
 
-/// Traffic in and around one district. Every figure is null or hidden when it
+/// Traffic in and around one area. Every figure is null or hidden when it
 /// would rest on fewer than the minimum group of trips.
 @immutable
-class DistrictTraffic {
-  const DistrictTraffic({
-    required this.district,
+class AreaTraffic {
+  const AreaTraffic({
+    required this.area,
     required this.totals,
+    required this.peakHour,
     required this.inbound,
     required this.outbound,
   });
 
-  final District district;
+  final Area area;
 
   /// Trips that start or end here.
   final TravelTotals totals;
 
-  /// Trips arriving from, and leaving for, somewhere outside the district.
+  /// The hour in which most of them started.
+  final int? peakHour;
+
+  /// Trips arriving from, and leaving for, somewhere outside the area.
   /// Null when suppressed.
   final int? inbound;
   final int? outbound;
@@ -135,57 +139,71 @@ class DistrictTraffic {
   int? get netMovement => inbound == null || outbound == null ? null : inbound! - outbound!;
 }
 
-abstract final class DistrictTrafficBuilder {
-  static bool touches(AnonymousTripSummary t, District d) =>
-      District.of(t.originZone) == d || District.of(t.destinationZone) == d;
+abstract final class AreaTrafficBuilder {
+  static bool touches(Region region, AnonymousTripSummary t, Area area) =>
+      (region.of(t.originZone)?.isWithin(area) ?? false) || (region.of(t.destinationZone)?.isWithin(area) ?? false);
 
-  /// One entry per district, busiest first. Districts without enough trips
-  /// are kept, so the list never silently drops a place.
-  static List<DistrictTraffic> build(
+  /// One entry for each of [areas], busiest first. They must all be on the
+  /// same level, and are the smallest ones if not given. Areas without enough
+  /// trips are kept, so the list never silently drops a place.
+  static List<AreaTraffic> build(
     List<AnonymousTripSummary> trips,
-    CongestionModel model, {
+    CongestionModel model,
+    Region region, {
+    List<Area>? areas,
     int minGroupSize = 5,
   }) {
-    final byDistrict = {for (final d in District.all) d: <AnonymousTripSummary>[]};
+    final byArea = {for (final a in areas ?? region.smallest) a: <AnonymousTripSummary>[]};
+    if (byArea.isEmpty) return const [];
+    final level = byArea.keys.first.level;
+    Area? areaOf(Zone zone) => region.of(zone)?.atLevel(level);
+
     for (final t in trips) {
-      final from = District.of(t.originZone);
-      final to = District.of(t.destinationZone);
-      if (from != null) byDistrict[from]!.add(t);
-      if (to != null && to != from) byDistrict[to]!.add(t);
+      final from = areaOf(t.originZone);
+      final to = areaOf(t.destinationZone);
+      byArea[from]?.add(t);
+      if (to != from) byArea[to]?.add(t);
     }
 
-    final out = <DistrictTraffic>[];
-    for (final MapEntry(key: district, value: list) in byDistrict.entries) {
+    final out = <AreaTraffic>[];
+    for (final MapEntry(key: area, value: list) in byArea.entries) {
       final totals = TravelTotals.of(list, model, minGroupSize: minGroupSize);
+      final hourly = List<int>.filled(24, 0);
       var inbound = 0;
       var outbound = 0;
       for (final t in list) {
-        if (District.of(t.originZone) != district) inbound++;
-        if (District.of(t.destinationZone) != district) outbound++;
+        hourly[t.hour]++;
+        if (areaOf(t.originZone) != area) inbound++;
+        if (areaOf(t.destinationZone) != area) outbound++;
+      }
+      var peak = 0;
+      for (var h = 1; h < 24; h++) {
+        if (hourly[h] > hourly[peak]) peak = h;
       }
       int? visible(int n) => !totals.hasData || (n > 0 && n < minGroupSize) ? null : n;
-      out.add(DistrictTraffic(
-        district: district,
+      out.add(AreaTraffic(
+        area: area,
         totals: totals,
+        peakHour: hourly[peak] < minGroupSize ? null : peak,
         inbound: visible(inbound),
         outbound: visible(outbound),
       ));
     }
-    return out
-      ..sort((a, b) => a.trips == b.trips ? a.district.name.compareTo(b.district.name) : b.trips.compareTo(a.trips));
+    return out..sort((a, b) => a.trips == b.trips ? a.area.name.compareTo(b.area.name) : b.trips.compareTo(a.trips));
   }
 
-  /// Trip starts and ends per 1 km zone inside [district], busiest first.
-  /// Zones below the minimum group are left out.
+  /// Trip starts and ends per 1 km zone inside [area], busiest first. Zones
+  /// below the minimum group are left out.
   static List<HeatCell> heat(
     List<AnonymousTripSummary> trips,
-    District district, {
+    Region region,
+    Area area, {
     int minGroupSize = 5,
   }) {
     final counts = <Zone, int>{};
     for (final t in trips) {
       for (final z in {t.originZone, t.destinationZone}) {
-        if (District.of(z) == district) counts[z] = (counts[z] ?? 0) + 1;
+        if (region.of(z)?.isWithin(area) ?? false) counts[z] = (counts[z] ?? 0) + 1;
       }
     }
     return [
@@ -198,9 +216,17 @@ abstract final class DistrictTrafficBuilder {
   /// measured against this, so a quiet hour looks quiet instead of being
   /// stretched to fill the scale.
   ///
-  /// [trips] should not be filtered by time of day. With no [district], places
-  /// are whole districts; otherwise they are the zones inside it.
-  static int busiest(List<AnonymousTripSummary> trips, TrafficFilter filter, {District? district}) {
+  /// [trips] should not be filtered by time of day. Places are the areas
+  /// directly inside [inside], or its 1 km zones when it has none.
+  static int busiest(List<AnonymousTripSummary> trips, TrafficFilter filter, Region region, {Area? inside}) {
+    final areas = region.childrenOf(inside).toSet();
+    Object? placeOf(Zone zone) {
+      final smallest = region.of(zone);
+      if (areas.isEmpty) return smallest != null && smallest.isWithin(inside!) ? zone : null;
+      final area = smallest?.atLevel(areas.first.level);
+      return areas.contains(area) ? area : null;
+    }
+
     final counts = <(Object, int), int>{};
     var most = 0;
     for (final t in trips) {
@@ -209,13 +235,7 @@ abstract final class DistrictTrafficBuilder {
           : filter.dayPart == DayPart.all
               ? 0
               : DayPart.values.lastIndexWhere((p) => p.contains(t.hour));
-      final places = district == null
-          ? {?District.of(t.originZone), ?District.of(t.destinationZone)}
-          : {
-              for (final z in {t.originZone, t.destinationZone})
-                if (District.of(z) == district) z,
-            };
-      for (final place in places) {
+      for (final place in {?placeOf(t.originZone), ?placeOf(t.destinationZone)}) {
         final n = counts.update((place, time), (n) => n + 1, ifAbsent: () => 1);
         if (n > most) most = n;
       }

@@ -8,19 +8,19 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/geo/base_map.dart';
 import '../../trips/domain/zone.dart';
-import '../domain/district.dart';
-import '../domain/district_traffic.dart';
+import '../domain/area_traffic.dart';
 import '../domain/mobility_analytics.dart';
-import '../domain/tamil_nadu.dart';
+import '../domain/region.dart';
+import '../domain/region_config.dart';
 import '../providers/admin_providers.dart';
 import 'portal_theme.dart';
-import 'widgets/district_hover_card.dart';
+import 'widgets/area_hover_card.dart';
 import 'widgets/heat_layer.dart';
 import 'widgets/portal_widgets.dart';
 import 'widgets/time_slider.dart';
 import 'widgets/traffic_panel.dart';
 
-/// What the district colours stand for on the state map.
+/// What the colours stand for before the closest view.
 enum MapMeasure {
   trips('Trips'),
   congestion('Congestion');
@@ -29,7 +29,8 @@ enum MapMeasure {
   final String label;
 }
 
-/// The whole state by district first, then a heatmap of any one of them.
+/// The whole region by its largest areas first, then one level down at a time,
+/// and a heatmap of the smallest. The levels come from the region's config.
 class TrafficMapPage extends StatelessWidget {
   const TrafficMapPage({super.key});
 
@@ -62,30 +63,32 @@ class _TrafficMap extends ConsumerStatefulWidget {
 }
 
 class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProviderStateMixin {
-  static final _stateBounds = LatLngBounds(
-    const LatLng(TamilNadu.south, TamilNadu.west),
-    const LatLng(TamilNadu.north, TamilNadu.east),
-  );
+  late final Region _region = ref.read(regionProvider);
+  late final LatLngBounds _regionBounds = _boxOf(_region.config.bounds);
 
-  /// Everywhere, with holes cut for the places that should stay clear.
-  static const _world = [LatLng(0, 60), LatLng(30, 60), LatLng(30, 100), LatLng(0, 100)];
+  /// Far beyond every edge of the screen, with holes cut for the places that
+  /// should stay clear.
+  late final List<LatLng> _world = () {
+    final b = _boxOf(_region.config.bounds, margin: 20);
+    return [b.southWest, b.northWest, b.northEast, b.southEast];
+  }();
 
-  static final _shapes = {
-    for (final d in District.all)
-      d: [
-        for (final ring in d.rings) [for (final (lat, lng) in ring) LatLng(lat, lng)],
+  late final _shapes = {
+    for (final a in _region.areas)
+      a: [
+        for (final ring in a.rings) [for (final (lat, lng) in ring) LatLng(lat, lng)],
       ],
   };
-  static final _everyShape = [for (final rings in _shapes.values) ...rings];
+  late final _outline = [for (final a in _region.childrenOf(null)) ..._shapes[a]!];
 
   final _map = MapController();
   late final AnimationController _flight =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 950))..addListener(_onFlight);
 
-  LatLng _from = _stateBounds.center;
-  LatLng _to = _stateBounds.center;
-  double _fromZoom = 7;
-  double _toZoom = 7;
+  late LatLng _from = _regionBounds.center;
+  late LatLng _to = _from;
+  late double _fromZoom = _region.config.defaultZoom;
+  late double _toZoom = _fromZoom;
 
   bool _ready = false;
   Size? _size;
@@ -110,17 +113,20 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
     );
   }
 
-  static LatLngBounds _boundsOf(District? district) {
-    if (district == null) return _stateBounds;
-    final b = district.bounds;
-    return LatLngBounds(LatLng(b.south, b.west), LatLng(b.north, b.east));
-  }
+  static LatLngBounds _boxOf(GeoBox b, {double margin = 0}) => LatLngBounds(
+        LatLng(math.max(-85, b.south - margin), b.west - margin),
+        LatLng(math.min(85, b.north + margin), b.east + margin),
+      );
 
-  /// Moves the camera so [district], or the whole state, fills the view.
-  void _frame(District? district, {bool animate = true}) {
+  LatLngBounds _boundsOf(Area? area) => area == null ? _regionBounds : _boxOf(area.bounds);
+
+  double get _minZoom => _region.config.defaultZoom - 1;
+
+  /// Moves the camera so [area], or the whole region, fills the view.
+  void _frame(Area? area, {bool animate = true}) {
     if (!_ready) return;
     final target = CameraFit.bounds(
-      bounds: _boundsOf(district),
+      bounds: _boundsOf(area),
       padding: const EdgeInsets.all(20),
       maxZoom: 13,
     ).fit(_map.camera);
@@ -140,14 +146,24 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
     final camera = _map.camera;
     _from = _to = camera.center;
     _fromZoom = camera.zoom;
-    _toZoom = (camera.zoom + delta).clamp(6.0, 14.0);
+    _toZoom = (camera.zoom + delta).clamp(_minZoom, 14.0);
     _flight.forward(from: 0);
   }
 
-  void _hover(LatLng point, District? open, List<HeatCell> cells) {
-    if (open == null) {
-      final d = District.at(point.latitude, point.longitude);
-      if (d != ref.read(hoveredDistrictProvider)) ref.read(hoveredDistrictProvider.notifier).set(d);
+  /// The area a point on the map stands for: one of those inside [open], or
+  /// a neighbour of [open] when the point is outside it.
+  Area? _areaAt(LatLng point, Area? open) {
+    final smallest = _region.at(point.latitude, point.longitude);
+    if (smallest == null || open == null) return smallest?.atLevel(0);
+    return smallest.isWithin(open)
+        ? smallest.atLevel(open.level + 1) ?? open
+        : smallest.atLevel(open.level);
+  }
+
+  void _hover(LatLng point, Area? open, List<HeatCell> cells) {
+    if (_region.childrenOf(open).isNotEmpty) {
+      final area = _areaAt(point, open);
+      if (area != ref.read(hoveredAreaProvider)) ref.read(hoveredAreaProvider.notifier).set(area);
       return;
     }
     final zone = Zone.fromLatLng(point.latitude, point.longitude);
@@ -161,19 +177,19 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
     if (hit?.zone != _hoverCell?.zone) setState(() => _hoverCell = hit);
   }
 
-  void _tap(LatLng point, District? open, List<HeatCell> cells) {
-    final d = District.at(point.latitude, point.longitude);
-    if (d == null || d == open) return _hover(point, open, cells);
-    ref.read(hoveredDistrictProvider.notifier).set(null);
-    ref.read(selectedDistrictProvider.notifier).select(d);
+  void _tap(LatLng point, Area? open, List<HeatCell> cells) {
+    final area = _areaAt(point, open);
+    if (area == null || area == open) return _hover(point, open, cells);
+    ref.read(hoveredAreaProvider.notifier).set(null);
+    ref.read(selectedAreaProvider.notifier).select(area);
   }
 
   void _leave() {
-    ref.read(hoveredDistrictProvider.notifier).set(null);
+    ref.read(hoveredAreaProvider.notifier).set(null);
     if (_hoverCell != null) setState(() => _hoverCell = null);
   }
 
-  Color _fill(DistrictTraffic t, int scale) {
+  Color _fill(AreaTraffic t, int scale) {
     if (!t.hasData) return PortalColors.canvas.withValues(alpha: 0.75);
     if (_measure == MapMeasure.congestion) {
       return PortalColors.congestion(t.level).withValues(alpha: t.level == null ? 0.12 : 0.62);
@@ -183,22 +199,26 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(selectedDistrictProvider, (_, next) {
+    ref.listen(selectedAreaProvider, (_, next) {
       setState(() => _hoverCell = null);
       _frame(next);
     });
-    final open = ref.watch(selectedDistrictProvider);
-    final districts = ref.watch(districtTrafficProvider);
-    final cells = open == null ? const <HeatCell>[] : ref.watch(districtDetailProvider(open)).heat;
-    final hovered = ref.watch(hoveredDistrictProvider);
+    final open = ref.watch(selectedAreaProvider);
+    final level = _region.levelInside(open);
+    final inside = _region.childrenOf(open);
+    // The smallest areas have nothing inside them but the heatmap.
+    final closest = inside.isEmpty;
+    final areas = closest ? const <AreaTraffic>[] : ref.watch(areaTrafficProvider(open));
+    final cells = closest ? ref.watch(areaDetailProvider(open!)).heat : const <HeatCell>[];
+    final hovered = ref.watch(hoveredAreaProvider);
     final scale = math.max(1, ref.watch(mapScaleProvider));
-    final empty = open == null ? !districts.any((d) => d.hasData) : cells.isEmpty;
+    final empty = closest ? cells.isEmpty : !areas.any((a) => a.hasData);
 
     return LayoutBuilder(builder: (context, box) {
       if (_size != null && _size != box.biggest) {
         // Rotated, folded or resized: frame the same place again.
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _frame(ref.read(selectedDistrictProvider), animate: false);
+          if (mounted) _frame(ref.read(selectedAreaProvider), animate: false);
         });
       }
       _size = box.biggest;
@@ -206,24 +226,24 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
       return ClipRect(
         child: Stack(children: [
           Semantics(
-            label: open == null
-                ? 'Map of Tamil Nadu by district. The same figures are in the list beside it.'
-                : 'Traffic heatmap of ${open.name}. The same figures are in the list beside it.',
+            label: closest
+                ? 'Traffic heatmap of ${open!.name}. The same figures are in the list beside it.'
+                : 'Map of ${open?.name ?? _region.name} by ${level.one}. The same figures are in the list beside it.',
             child: MouseRegion(
-              cursor: open == null && hovered != null ? SystemMouseCursors.click : MouseCursor.defer,
+              cursor: !closest && hovered != null ? SystemMouseCursors.click : MouseCursor.defer,
               onExit: (_) => _leave(),
               child: FlutterMap(
                 mapController: _map,
                 options: MapOptions(
                   // Must lie inside cameraConstraint, which is checked before the fit.
                   initialCenter: _boundsOf(open).center,
-                  initialZoom: 7,
+                  initialZoom: _region.config.defaultZoom,
                   initialCameraFit: CameraFit.bounds(bounds: _boundsOf(open), padding: const EdgeInsets.all(20)),
-                  minZoom: 6,
+                  minZoom: _minZoom,
                   maxZoom: 14,
                   backgroundColor: PortalColors.canvas,
                   cameraConstraint: CameraConstraint.containCenter(
-                    bounds: LatLngBounds(const LatLng(7.2, 75.4), const LatLng(14.4, 81.2)),
+                    bounds: _boxOf(_region.config.bounds, margin: 0.85),
                   ),
                   interactionOptions: const InteractionOptions(
                     flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
@@ -237,34 +257,36 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
                   BaseMap.mutedTiles(packageName: 'in.yathri.admin'),
                   PolygonLayer(
                     polygons: [
-                      // Fades everything outside the state, or the open district.
+                      // Fades everything outside the region, or the open area.
                       Polygon(
                         points: _world,
-                        holePointsList: open == null ? _everyShape : _shapes[open]!,
+                        holePointsList: open == null ? _outline : _shapes[open]!,
                         color: PortalColors.canvas.withValues(alpha: 0.72),
                       ),
-                      if (open == null)
-                        for (final t in districts)
-                          for (final ring in _shapes[t.district]!) ...[
-                            // Quiets the base map's own labels under the colour.
-                            Polygon(points: ring, color: PortalColors.surface.withValues(alpha: 0.6)),
-                            Polygon(
-                              points: ring,
-                              color: _fill(t, scale),
-                              borderColor: PortalColors.surface,
-                              borderStrokeWidth: 1,
-                            ),
-                          ],
-                      for (final ring in _shapes[open ?? hovered] ?? const <List<LatLng>>[])
+                      for (final t in areas)
+                        for (final ring in _shapes[t.area]!) ...[
+                          // Quiets the base map's own labels under the colour.
+                          Polygon(points: ring, color: PortalColors.surface.withValues(alpha: 0.6)),
+                          Polygon(
+                            points: ring,
+                            color: _fill(t, scale),
+                            borderColor: PortalColors.surface,
+                            borderStrokeWidth: 1,
+                          ),
+                        ],
+                      for (final ring in _shapes[open] ?? const <List<LatLng>>[])
                         Polygon(
                           points: ring,
-                          borderColor: PortalColors.ink.withValues(alpha: open == null ? 1 : 0.55),
-                          borderStrokeWidth: open == null ? 2.2 : 1.4,
+                          borderColor: PortalColors.ink.withValues(alpha: 0.55),
+                          borderStrokeWidth: 1.4,
                         ),
+                      if (!closest)
+                        for (final ring in _shapes[hovered] ?? const <List<LatLng>>[])
+                          Polygon(points: ring, borderColor: PortalColors.ink, borderStrokeWidth: 2.2),
                     ],
                   ),
-                  if (open == null)
-                    _DistrictNames(districts: districts)
+                  if (!closest)
+                    _AreaNames(areas: areas)
                   else
                     AnimatedSwitcher(
                       duration: MediaQuery.disableAnimationsOf(context)
@@ -288,40 +310,50 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
                         maxRadius: 110,
                       ),
                     ),
-                  if (open != null && _hoverCell != null)
+                  if (closest && _hoverCell != null)
                     MapHoverCard(
                       position: LatLng(_hoverCell!.zone.centerLat, _hoverCell!.zone.centerLng),
                       child: ZoneSummary(cell: _hoverCell!),
                     ),
-                  if (open == null && hovered != null)
-                    for (final t in districts)
-                      if (t.district == hovered)
-                        MapHoverCard(
-                          position: LatLng(hovered.lat, hovered.lng),
-                          child: DistrictSummary(
-                            traffic: t,
-                            today: ref.watch(districtTodayProvider)[hovered] ?? 0,
-                          ),
+                  for (final t in areas)
+                    if (t.area == hovered)
+                      MapHoverCard(
+                        position: LatLng(t.area.lat, t.area.lng),
+                        child: AreaSummary(
+                          traffic: t,
+                          today: ref.watch(areaTodayProvider(t.area.level))[t.area] ?? 0,
                         ),
+                      ),
                   const MapAttribution(),
                 ],
               ),
             ),
           ),
-          Positioned(top: 12, right: 12, child: _MapControls(onZoom: _zoomBy, onHome: _goHome)),
+          Positioned(top: 12, right: 12, child: _MapControls(region: _region.name, onZoom: _zoomBy, onHome: _goHome)),
           Positioned(
             top: 12,
             left: 12,
-            child: open != null
-                ? _Breadcrumb(district: open)
-                : _MeasureSwitch(selected: _measure, onChanged: (m) => setState(() => _measure = m)),
+            // Kept clear of the zoom buttons on small maps.
+            right: 64,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                if (open != null) _Breadcrumb(area: open),
+                if (!closest)
+                  _MeasureSwitch(
+                    selected: _measure,
+                    areas: level.many,
+                    onChanged: (m) => setState(() => _measure = m),
+                  ),
+              ]),
+            ),
           ),
           Positioned(
             left: 12,
             bottom: 12,
-            child: open == null && _measure == MapMeasure.congestion
+            child: !closest && _measure == MapMeasure.congestion
                 ? _CongestionLegend(compact: box.maxWidth < 500)
-                : _DensityLegend(compact: box.maxWidth < 500, most: scale, perZone: open != null),
+                : _DensityLegend(compact: box.maxWidth < 500, most: scale, per: closest ? '1 km area' : level.one),
           ),
           if (empty) const Center(child: _NothingToShow()),
         ]),
@@ -330,19 +362,19 @@ class _TrafficMapState extends ConsumerState<_TrafficMap> with SingleTickerProvi
   }
 
   void _goHome() {
-    if (ref.read(selectedDistrictProvider) == null) {
+    if (ref.read(selectedAreaProvider) == null) {
       _frame(null);
     } else {
-      ref.read(selectedDistrictProvider.notifier).select(null);
+      ref.read(selectedAreaProvider.notifier).select(null);
     }
   }
 }
 
-/// District names, as many as fit without colliding. The busiest go first, so
+/// Area names, as many as fit without colliding. The busiest go first, so
 /// they keep their names on small maps.
-class _DistrictNames extends StatelessWidget {
-  const _DistrictNames({required this.districts});
-  final List<DistrictTraffic> districts;
+class _AreaNames extends StatelessWidget {
+  const _AreaNames({required this.areas});
+  final List<AreaTraffic> areas;
 
   @override
   Widget build(BuildContext context) {
@@ -360,27 +392,26 @@ class _DistrictNames extends StatelessWidget {
     );
 
     final taken = <Rect>[];
-    final named = <District>[];
-    for (final t in districts) {
-      final d = t.district;
+    final named = <Area>[];
+    for (final AreaTraffic(:area) in areas) {
       final box = Rect.fromCenter(
-        center: camera.latLngToScreenOffset(LatLng(d.lat, d.lng)),
-        width: scaler.scale(d.name.length * 6.2 + 4),
+        center: camera.latLngToScreenOffset(LatLng(area.lat, area.lng)),
+        width: scaler.scale(area.name.length * 6.2 + 4),
         height: scaler.scale(17),
       );
       if (taken.any(box.overlaps)) continue;
       taken.add(box);
-      named.add(d);
+      named.add(area);
     }
 
     return IgnorePointer(
       child: MarkerLayer(markers: [
-        for (final d in named)
+        for (final area in named)
           Marker(
-            point: LatLng(d.lat, d.lng),
+            point: LatLng(area.lat, area.lng),
             width: 170,
             height: 28,
-            child: Center(child: Text(d.name, style: style, textScaler: scaler, maxLines: 1)),
+            child: Center(child: Text(area.name, style: style, textScaler: scaler, maxLines: 1)),
           ),
       ]),
     );
@@ -388,8 +419,11 @@ class _DistrictNames extends StatelessWidget {
 }
 
 class _MeasureSwitch extends StatelessWidget {
-  const _MeasureSwitch({required this.selected, required this.onChanged});
+  const _MeasureSwitch({required this.selected, required this.areas, required this.onChanged});
   final MapMeasure selected;
+
+  /// What is being coloured: "districts".
+  final String areas;
   final ValueChanged<MapMeasure> onChanged;
 
   @override
@@ -401,7 +435,7 @@ class _MeasureSwitch extends StatelessWidget {
           Semantics(
             button: true,
             selected: m == selected,
-            label: 'Colour districts by ${m.label.toLowerCase()}',
+            label: 'Colour $areas by ${m.label.toLowerCase()}',
             excludeSemantics: true,
             child: InkWell(
               onTap: () => onChanged(m),
@@ -424,7 +458,8 @@ class _MeasureSwitch extends StatelessWidget {
 }
 
 class _MapControls extends StatelessWidget {
-  const _MapControls({required this.onZoom, required this.onHome});
+  const _MapControls({required this.region, required this.onZoom, required this.onHome});
+  final String region;
   final ValueChanged<double> onZoom;
   final VoidCallback onHome;
 
@@ -449,32 +484,39 @@ class _MapControls extends StatelessWidget {
           const Divider(),
           button(Icons.remove_rounded, 'Zoom out', () => onZoom(-1)),
           const Divider(),
-          button(Icons.home_outlined, 'Show all of Tamil Nadu', onHome),
+          button(Icons.home_outlined, 'Show all of $region', onHome),
         ]),
       ),
     );
   }
 }
 
+/// "Sri Lanka > Western > Colombo". Each larger area opens when selected.
 class _Breadcrumb extends ConsumerWidget {
-  const _Breadcrumb({required this.district});
-  final District district;
+  const _Breadcrumb({required this.area});
+  final Area area;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final larger = <Area?>[null];
+    for (var a = area.parent; a != null; a = a.parent) {
+      larger.insert(1, a);
+    }
     return _Floating(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          TextButton(
-            onPressed: () => ref.read(selectedDistrictProvider.notifier).select(null),
-            child: const Text('Tamil Nadu'),
-          ),
-          const Icon(Icons.chevron_right_rounded, size: 18, color: PortalColors.inkMuted),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (final a in larger) ...[
+            TextButton(
+              onPressed: () => ref.read(selectedAreaProvider.notifier).select(a),
+              child: Text(a?.name ?? ref.watch(regionProvider).name),
+            ),
+            const Icon(Icons.chevron_right_rounded, size: 18, color: PortalColors.inkMuted),
+          ],
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text(district.name, style: theme.textTheme.titleMedium),
+            child: Text(area.name, style: theme.textTheme.titleMedium),
           ),
         ]),
       ),
@@ -483,19 +525,21 @@ class _Breadcrumb extends ConsumerWidget {
 }
 
 class _DensityLegend extends StatelessWidget {
-  const _DensityLegend({required this.compact, required this.most, required this.perZone});
+  const _DensityLegend({required this.compact, required this.most, required this.per});
 
-  /// One line on small maps, so it does not cover the south of the state.
+  /// One line on small maps, so it does not cover the south of the region.
   final bool compact;
 
   /// Trips the strongest colour stands for.
   final int most;
-  final bool perZone;
+
+  /// "district" or "1 km area".
+  final String per;
 
   @override
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.bodySmall;
-    final top = most < 5 ? '5' : formatCount(most);
+    final top = most < 5 ? '5' : formatCount(context, most);
     Widget ramp(double width) => Container(
           width: width,
           height: 8,
@@ -521,7 +565,7 @@ class _DensityLegend extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(perZone ? 'Trips per 1 km area' : 'Trips per district',
+          Text('Trips per $per',
               style: style?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 5),
           ramp(132),

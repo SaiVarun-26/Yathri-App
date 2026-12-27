@@ -2,14 +2,22 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yathri/features/government/data/pdf_writer.dart';
-import 'package:yathri/features/government/domain/district_traffic.dart';
+import 'package:yathri/features/government/domain/area_traffic.dart';
 import 'package:yathri/features/government/domain/mobility_analytics.dart';
+import 'package:yathri/features/government/domain/region.dart';
 import 'package:yathri/features/government/domain/report_tables.dart';
 import 'package:yathri/features/government/domain/traffic_filter.dart';
+import 'package:yathri/features/government/domain/travel_totals.dart';
+import 'package:yathri/features/government/regions/sri_lanka.dart';
+import 'package:yathri/features/government/regions/tamil_nadu.dart';
+import 'package:yathri/features/government/services/report_export.dart';
 
 import '../fixtures.dart';
 
 void main() {
+  late Region region;
+  setUpAll(() async => region = await loadRegion(tamilNadu));
+
   test('CSV quotes what needs quoting and leaves hidden figures blank', () {
     const table = ReportTable('t', ['Name', 'Trips'], [
       ['Salem, 4 km S', 12],
@@ -23,13 +31,18 @@ void main() {
       for (var i = 0; i < 6; i++) summary(),
       for (var i = 0; i < 4; i++) summary(from: salem, to: salem),
     ];
-    final districts = ReportTables.districts(DistrictTrafficBuilder.build(trips, CongestionModel.learn(trips)));
+    final districts = ReportTables.areas(
+      AreaTrafficBuilder.build(trips, CongestionModel.learn(trips), region),
+      region.config.smallest,
+    );
+    expect(districts.name, 'districts');
+    expect(districts.columns.first, 'District');
     List<Object?> row(String name) => districts.rows.firstWhere((r) => r.first == name);
     expect(row('Chennai')[1], 6);
     expect(row('Salem').skip(1), everyElement(isNull));
 
-    final summary10 = const MobilityAnalytics().summarise(trips);
-    expect(ReportTables.flows(summary10).rows, hasLength(1));
+    final summary10 = MobilityAnalytics(region).summarise(trips);
+    expect(ReportTables.flows(summary10, region).rows, hasLength(1));
   });
 
   test('describes the filter in words', () {
@@ -37,6 +50,31 @@ void main() {
     const filter = TrafficFilter();
     expect(describeFilter(filter, now), '28 Nov to 27 Dec 2026, all days, all day');
     expect(describeFilter(filter.withWindow(DateWindow.today).withHour(8), now), '27 Dec 2026, all days, 8 am to 9 am');
+  });
+
+  test('the PDF report carries the name and areas of its own region', () async {
+    for (final (config, busiest) in [(tamilNadu, 'Chennai'), (sriLanka, 'Colombo')]) {
+      final place = await loadRegion(config);
+      final zone = config == tamilNadu ? guindy : colombo;
+      final trips = [for (var i = 0; i < 6; i++) summary(from: zone, to: zone)];
+      final model = CongestionModel.learn(trips);
+      final totals = TravelTotals.of(trips, model);
+      final text = latin1.decode(ReportExport.buildPdf(ReportData(
+        region: config,
+        filter: '',
+        createdAt: DateTime(2026, 12, 27),
+        totals: totals,
+        summary: MobilityAnalytics(place).summarise(trips),
+        weekday: totals,
+        weekend: TravelTotals.none,
+        areas: AreaTrafficBuilder.build(trips, model, place),
+        months: const [],
+        sample: false,
+      )));
+      expect(text, contains('${config.name} mobility report'));
+      expect(text, contains(busiest));
+      expect(text, contains('${place.smallest.length - 1} districts had fewer than 5 trips'));
+    }
   });
 
   test('PDF has a correct cross-reference table', () {

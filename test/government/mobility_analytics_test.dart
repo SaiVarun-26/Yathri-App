@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yathri/features/government/domain/mobility_analytics.dart';
+import 'package:yathri/features/government/regions/tamil_nadu.dart';
 import 'package:yathri/features/trips/domain/transport_mode.dart';
 
 import '../fixtures.dart';
 
 void main() {
-  const analytics = MobilityAnalytics();
+  late MobilityAnalytics analytics;
+  setUpAll(() async => analytics = MobilityAnalytics(await loadRegion(tamilNadu)));
 
   test('hides hours and modes with fewer than five trips', () {
     final s = analytics.summarise([

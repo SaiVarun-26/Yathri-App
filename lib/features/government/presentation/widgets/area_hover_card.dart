@@ -5,29 +5,30 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../domain/district.dart';
-import '../../domain/district_traffic.dart';
+import '../../domain/area_traffic.dart';
 import '../../domain/mobility_analytics.dart';
-import '../../domain/tamil_nadu.dart';
+import '../../domain/region.dart';
+import '../../domain/report_tables.dart';
+import '../../providers/admin_providers.dart';
 import '../../services/report_export.dart';
 import '../portal_theme.dart';
 import 'portal_widgets.dart';
 
-/// The district under the pointer, on the map or in the list beside it.
-class HoveredDistrictNotifier extends Notifier<District?> {
+/// The area under the pointer, on the map or in the list beside it.
+class HoveredAreaNotifier extends Notifier<Area?> {
   @override
-  District? build() => null;
+  Area? build() => null;
 
-  void set(District? district) => state = district;
+  void set(Area? area) => state = area;
 
-  /// Ignored if the pointer has already moved on to another district.
-  void clear(District district) {
-    if (state == district) state = null;
+  /// Ignored if the pointer has already moved on to another area.
+  void clear(Area area) {
+    if (state == area) state = null;
   }
 }
 
-final hoveredDistrictProvider =
-    NotifierProvider<HoveredDistrictNotifier, District?>(HoveredDistrictNotifier.new);
+final hoveredAreaProvider =
+    NotifierProvider<HoveredAreaNotifier, Area?>(HoveredAreaNotifier.new);
 
 /// Places [child] beside a point on the map, always fully inside the view.
 class MapHoverCard extends StatelessWidget {
@@ -88,10 +89,11 @@ class _BesideAnchor extends SingleChildLayoutDelegate {
   bool shouldRelayout(_BesideAnchor old) => old.anchor != anchor;
 }
 
-/// District name, today's trips, congestion, average speed and travel time.
-class DistrictSummary extends StatelessWidget {
-  const DistrictSummary({super.key, required this.traffic, required this.today});
-  final DistrictTraffic traffic;
+/// Area name, today's trips, congestion, average speed, travel time and peak
+/// hour.
+class AreaSummary extends StatelessWidget {
+  const AreaSummary({super.key, required this.traffic, required this.today});
+  final AreaTraffic traffic;
 
   /// Trips today, whatever the filter. 0 when under the privacy minimum.
   final int today;
@@ -111,42 +113,47 @@ class DistrictSummary extends StatelessWidget {
     Text value(String s) => Text(s, style: theme.textTheme.labelLarge, textAlign: TextAlign.end);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(t.district.name, style: theme.textTheme.titleMedium),
+      Text(t.area.name, style: theme.textTheme.titleMedium),
       const SizedBox(height: 2),
-      row('Trips today', value(today == 0 ? 'Under 5' : formatCount(today))),
+      row('Trips today', value(today == 0 ? 'Under 5' : formatCount(context, today))),
       if (!t.hasData)
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text('Fewer than 5 trips match the filters, so the rest is hidden.', style: theme.textTheme.bodySmall),
         )
       else ...[
-        row('Trips for these filters', value(formatCount(t.trips))),
+        row('Trips for these filters', value(formatCount(context, t.trips))),
         row('Congestion', CongestionTag(t.level)),
         row('Average speed', value(t.avgSpeedKmh == null ? 'Too few trips' : '${t.avgSpeedKmh!.round()} km/h')),
         row('Average travel time', value(minutesText(t.avgMinutes))),
-        row('Population movement', value(movementText(t))),
+        row('Peak hour', value(peakHourText(t.peakHour))),
+        row('Population movement', value(movementText(context, t))),
       ],
     ]);
   }
 }
 
 /// "320 in, 290 out".
-String movementText(DistrictTraffic t) {
-  String part(int? n) => n == null ? 'under 5' : formatCount(n);
+String movementText(BuildContext context, AreaTraffic t) {
+  String part(int? n) => n == null ? 'under 5' : formatCount(context, n);
   return '${part(t.inbound)} in, ${part(t.outbound)} out';
 }
 
-class ZoneSummary extends StatelessWidget {
+/// "9 am to 10 am".
+String peakHourText(int? hour) =>
+    hour == null ? 'Too few trips' : '${hourLabel(hour)} to ${hourLabel(hour + 1)}';
+
+class ZoneSummary extends ConsumerWidget {
   const ZoneSummary({super.key, required this.cell});
   final HeatCell cell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Text(TamilNadu.nameOf(cell.zone), style: theme.textTheme.titleMedium),
+      Text(ref.watch(regionProvider).nameOf(cell.zone), style: theme.textTheme.titleMedium),
       const SizedBox(height: 2),
-      Text('${formatCount(cell.weight)} trips start or end here', style: theme.textTheme.bodySmall),
+      Text('${formatCount(context, cell.weight)} trips start or end here', style: theme.textTheme.bodySmall),
     ]);
   }
 }

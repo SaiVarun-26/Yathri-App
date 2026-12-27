@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yathri/features/government/domain/area_traffic.dart';
 import 'package:yathri/features/government/domain/daily_overview.dart';
-import 'package:yathri/features/government/domain/district_traffic.dart';
+import 'package:yathri/features/government/domain/region.dart';
 import 'package:yathri/features/government/domain/travel_totals.dart';
+import 'package:yathri/features/government/regions/tamil_nadu.dart';
 import 'package:yathri/features/trips/domain/transport_mode.dart';
 
 import '../fixtures.dart';
@@ -16,7 +18,12 @@ void main() {
     for (var i = 0; i < 9; i++) summary(at: at(20, 18)),
     for (var i = 0; i < 4; i++) summary(at: at(19, 9)),
   ];
-  final overview = DailyOverview.build(trips, CongestionModel.learn(trips), now);
+  late Region region;
+  late DailyOverview overview;
+  setUpAll(() async {
+    region = await loadRegion(tamilNadu);
+    overview = DailyOverview.build(trips, CongestionModel.learn(trips), now, region);
+  });
 
   test('compares today with yesterday up to the same hour', () {
     expect(overview.today.trips, 11);
@@ -28,7 +35,7 @@ void main() {
       ...trips,
       for (var i = 0; i < 2; i++) summary(at: at(21, 14)),
       for (var i = 0; i < 7; i++) summary(at: at(20, 14)),
-    ], CongestionModel.learn(trips), now);
+    ], CongestionModel.learn(trips), now, region);
     expect(later.today.trips, 13);
     expect([later.finished.trips, later.yesterday.trips], [11, 6]);
   });

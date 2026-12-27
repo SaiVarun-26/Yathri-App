@@ -31,36 +31,37 @@
       }
     },
 
-    "gov": {
-      "trips": {
-        ".read": "auth != null && auth.token.admin === true",
-        ".indexOn": ["hour"],
-        "$id": {
-          ".write": "auth != null && !data.exists() && newData.exists()",
-          ".validate": "$id.length === 36 && newData.hasChildren(['originZone', 'destinationZone', 'mode', 'distanceKm', 'hour', 'durationMin'])",
-          "originZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
-          "destinationZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
-          "mode": { ".validate": "newData.isString() && newData.val().matches(/^(walking|running|cycling|bike|car|bus|metro|train|auto|taxi|unknown)$/)" },
-          "distanceKm": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 5000 && (newData.val() * 2) % 1 === 0" },
-          "hour": { ".validate": "newData.isNumber() && newData.val() % 1800000 === 0 && newData.val() > 1704067200000 && newData.val() <= now + 7200000" },
-          "durationMin": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10080 && newData.val() % 5 === 0" },
-          "$other": { ".validate": false }
+    "regions": {
+      "$region": {
+        "trips": {
+          ".read": "auth != null && auth.token.role === 'government_admin' && $region === auth.token.country.toLowerCase().replace(' ', '-') + (auth.token.state === null ? '' : '_' + auth.token.state.toLowerCase().replace(' ', '-'))",
+          ".indexOn": ["hour"],
+          "$id": {
+            ".write": "auth != null && $region.matches(/^[a-z-]+(_[a-z-]+)?$/) && !data.exists() && newData.exists()",
+            ".validate": "$id.length === 36 && newData.hasChildren(['originZone', 'destinationZone', 'mode', 'distanceKm', 'hour', 'durationMin'])",
+            "originZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
+            "destinationZone": { ".validate": "newData.isString() && newData.val().matches(/^-?[0-9]+_-?[0-9]+$/)" },
+            "mode": { ".validate": "newData.isString() && newData.val().matches(/^(walking|running|cycling|bike|car|bus|metro|train|auto|taxi|unknown)$/)" },
+            "distanceKm": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 5000 && (newData.val() * 2) % 1 === 0" },
+            "hour": { ".validate": "newData.isNumber() && newData.val() % 1800000 === 0 && newData.val() > 1704067200000 && newData.val() <= now + 7200000" },
+            "durationMin": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10080 && newData.val() % 5 === 0" },
+            "$other": { ".validate": false }
+          }
+        },
+        "alerts": {
+          ".read": "auth != null",
+          ".indexOn": ["issuedAt"],
+          ".write": "auth != null && auth.token.role === 'government_admin' && $region === auth.token.country.toLowerCase().replace(' ', '-') + (auth.token.state === null ? '' : '_' + auth.token.state.toLowerCase().replace(' ', '-'))",
+          "$id": {
+            ".validate": "newData.hasChildren(['type', 'title', 'message', 'issuedAt', 'expiresAt'])",
+            "type": { ".validate": "newData.isString() && newData.val().matches(/^(roadClosure|weather|construction|festival|tourism)$/)" },
+            "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
+            "message": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300" },
+            "issuedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "expiresAt": { ".validate": "newData.isNumber() && newData.val() > now" },
+            "$other": { ".validate": false }
+          }
         }
-      }
-    },
-
-    "alerts": {
-      ".read": "auth != null",
-      ".indexOn": ["issuedAt"],
-      ".write": "auth != null && auth.token.admin === true",
-      "$id": {
-        ".validate": "newData.hasChildren(['type', 'title', 'message', 'issuedAt', 'expiresAt'])",
-        "type": { ".validate": "newData.isString() && newData.val().matches(/^(roadClosure|weather|construction|festival|tourism)$/)" },
-        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80" },
-        "message": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300" },
-        "issuedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
-        "expiresAt": { ".validate": "newData.isNumber() && newData.val() > now" },
-        "$other": { ".validate": false }
       }
     },
 

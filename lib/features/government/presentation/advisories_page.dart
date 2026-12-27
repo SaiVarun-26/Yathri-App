@@ -7,8 +7,8 @@ import '../providers/admin_providers.dart';
 import 'portal_theme.dart';
 import 'widgets/portal_widgets.dart';
 
-/// Post and withdraw the public notices that appear on every citizen's Home
-/// screen: road closures, weather, construction, festivals.
+/// Post and withdraw the public notices that appear on the Home screen of
+/// citizens in the region: road closures, weather, construction, festivals.
 class AdvisoriesPage extends ConsumerWidget {
   const AdvisoriesPage({super.key});
 
@@ -88,7 +88,7 @@ class _ComposerState extends ConsumerState<_Composer> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Publish this advisory?'),
-        content: Text('"${_title.text.trim()}" will appear on every citizen\'s Home screen for $_duration.'),
+        content: Text('"${_title.text.trim()}" will appear on the Home screen of citizens in ${ref.read(regionProvider).name} for $_duration.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Publish')),
@@ -113,7 +113,7 @@ class _ComposerState extends ConsumerState<_Composer> {
       messenger.showSnackBar(const SnackBar(content: Text('Advisory published.')));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(
-        content: Text('Could not publish. Check your connection and that this account has admin access.'),
+        content: Text('Could not publish. Check your connection and that this account still has access.'),
       ));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -142,7 +142,10 @@ class _ComposerState extends ConsumerState<_Composer> {
             TextFormField(
               controller: _title,
               maxLength: 80,
-              decoration: const InputDecoration(labelText: 'Title', hintText: 'Anna Salai closed near Gemini flyover'),
+              decoration: InputDecoration(
+                labelText: 'Title',
+                hintText: ref.watch(regionProvider).config.advisoryExample,
+              ),
               validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a title' : null,
             ),
             const SizedBox(height: 6),
@@ -189,7 +192,7 @@ class _ActiveAdvisory extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Withdraw this advisory?'),
-        content: Text('"${alert.title}" will disappear from every citizen\'s Home screen.'),
+        content: Text('"${alert.title}" will disappear from citizens\' Home screens.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Withdraw')),

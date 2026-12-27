@@ -151,18 +151,23 @@ Users can see
 
 ## 🏛 Government Mobility Portal
 
-A separate web portal gives planners anonymous mobility analytics for Tamil Nadu, live from the Realtime Database.
+A separate web portal gives planners anonymous mobility analytics, live from the Realtime Database. One dashboard serves every government: the signed-in account decides which region's map and trips it opens. Tamil Nadu and Sri Lanka are set up today.
 
 - **Home**: today's trips, district coverage, congestion index, average speed and duration, peak hour, most congested district and CO₂, with most compared with the same finished hours of yesterday
-- **Tamil Nadu map**: all 38 districts, coloured by trips or congestion. Hover a district for its figures; click it to zoom in to a 1 km heatmap
+- **Map**: the region's areas, coloured by trips or congestion. Hover one for its trips, congestion, average speed and peak hour; click it to zoom in one level, down to a 1 km heatmap
 - **Time slider**: play or scrub through the hours of the day and watch the traffic change
 - **Analytics**: trips, distance, duration, mode split, peak hours, weekdays against weekends, monthly trend and a sortable district comparison, with CSV and PDF export
 - **Filters**: morning, afternoon, evening, night, weekday, weekend and any date range
 - Origin–destination flows, shown as a table and never as routes
 - Public transport demand and planning recommendations
-- Public advisories, sent to every citizen's app
+- Public advisories, sent to citizens in the region
 
-District borders come from an open dataset and are simplified to about 400 m, so they are fine for a statewide view but not a legal boundary. To use the department's own file, see `tool/districts/build.mjs`.
+| Region | Levels | Borders |
+|---|---|---|
+| Tamil Nadu | State, 38 districts, 1 km heatmap | [INDIAN-SHAPEFILES](https://github.com/datta07/INDIAN-SHAPEFILES), MIT |
+| Sri Lanka | Country, 9 provinces, 25 districts, 1 km heatmap | [Natural Earth](https://www.naturalearthdata.com), public domain; towns from [GeoNames](https://www.geonames.org), CC BY 4.0 |
+
+Borders are simplified to about 400 m, so they are fine for a regional view but not a legal boundary. To use a department's own file, see [Adding a government region](#-government-regions).
 
 Congestion compares each road trip with the clear-road speed (85th percentile) of trips by the same mode and of similar length. A congestion index of 40 means trips take 40% longer than on a clear road.
 
@@ -277,7 +282,7 @@ flutter run
 flutter run -d chrome -t lib/admin_main.dart
 ```
 
-Sign in with an officer account (see [Firebase Setup](#-firebase-setup)) to see live trips, or choose sample data to explore. Sample data is always labelled.
+Sign in with a government account (see [Firebase Setup](#-firebase-setup)) to see that government's live trips, or choose sample data to explore either region. Sample data is always labelled.
 
 ## Check your changes
 
@@ -286,11 +291,14 @@ flutter analyze
 flutter test
 ```
 
-To test the database security rules:
+To test the database security rules, and the admin tools:
 
 ```bash
 cd tool/rules
 npm install
+npm test
+
+cd ../admin
 npm test
 ```
 
@@ -342,23 +350,120 @@ flutterfire configure --platforms=android,web
 firebase deploy --only database
 ```
 
-The rules accept only rounded, anonymous summaries. App builds older than these rules cannot share trips until they are updated.
+The rules accept only rounded, anonymous summaries, filed under a region. App builds older than these rules cannot share trips until they are updated.
 
-3. Create an administrator account
+3. Give a government account access to its region
 
-Add the officer under **Authentication > Users** in the Firebase console, then give the account access:
+Add the officer under **Authentication > Users** in the Firebase console, then name the region the account belongs to:
 
 ```bash
 cd tool/admin
 npm install
-GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json node set-admin.mjs officer@example.gov.in
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account.json
+node set-admin.mjs officer@tn.example.gov.in --country "India" --state "Tamil Nadu"
+node set-admin.mjs officer@example.gov.lk --country "Sri Lanka"
 ```
 
-In Windows PowerShell, set the variable first: `$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"`. Add `--remove` to take access away. Never commit the service account key.
+In Windows PowerShell, set the variable with `$env:GOOGLE_APPLICATION_CREDENTIALS="C:\path\to\service-account.json"`. Use `--remove` instead of a place to take access away. Never commit the service account key.
 
-4. Partner offers (optional)
+Accounts from before regions, which only had an `admin` claim, need this once: that claim no longer opens anything.
+
+4. Move earlier trips (only if the project has any at `gov/trips`)
+
+```bash
+node move-trips.mjs https://<project>.firebasedatabase.app
+```
+
+This counts the trips that belong to each region. Add `--apply` to move them.
+
+5. Partner offers (optional)
 
 The Rewards tab lists offers found at `offers/{id}`, each with `title`, `partner` and `level` (the level needed to use it). Add them in the Firebase console.
+
+---
+
+# 🌍 Government Regions
+
+One dashboard, one codebase, any number of governments. Everything that differs between them is in a **region config** and a **GeoJSON file**.
+
+## Role-based access
+
+An account's role and place are Firebase custom claims. Only the project's administrator can set them, with `tool/admin/set-admin.mjs`.
+
+```json
+{ "role": "government_admin", "country": "India", "state": "Tamil Nadu" }
+{ "role": "government_admin", "country": "Sri Lanka" }
+```
+
+After sign-in the portal reads the claims, works out the region, loads that region's map and opens its trips. There is no region switch. An account without the role, or for a place that is not set up, gets a page that says so. If the claims change while the portal is open, it follows them when Firebase next renews the sign-in, within an hour.
+
+| Claims | Region id |
+|---|---|
+| Sri Lanka | `sri-lanka` |
+| India, Tamil Nadu | `india_tamil-nadu` |
+
+The id is the country and state in lower case, with spaces as hyphens. The portal (`RegionConfig.idFor`), the database rules and the admin tools all work it out the same way.
+
+## Region configuration
+
+Each file in `lib/features/government/regions/` describes one region:
+
+| Field | Purpose |
+|---|---|
+| `country`, `state` | Matched against the account's claims. Leave `state` out for a whole country |
+| `geoJson` | The region's map in `assets/regions/`: boundaries, areas, towns, labels and label points |
+| `levels` | The geography from largest to smallest, such as province then district. Each click on the map goes one level down |
+| `bounds`, `defaultZoom` | What the map frames, and where it starts |
+| `clock` | Time zone, so "8 am" is 8 am there. Whole and half hours from UTC are supported |
+| `numberLocale` | 1,23,456 or 123,456 |
+| `advisoryExample` | The hint in the advisory form |
+
+The Firebase data path, `regions/{id}`, follows from the country and state.
+
+## Adding a government region
+
+1. Get a GeoJSON file of the region's smallest areas, such as districts, with a licence that allows it.
+2. Describe it in `tool/regions/specs/{id}.json`: which property of the file holds each level's name, and the main towns. Copy one of the two that are there.
+3. Build the map:
+
+```bash
+cd tool/regions
+node build.mjs specs/{id}.json districts.geojson ../../assets/regions/{id}.geojson
+```
+
+4. Add `lib/features/government/regions/{name}.dart` with its `RegionConfig`, and list it in `regions.dart`.
+5. Run `flutter test`. `region_test.dart` checks every listed region: borders, labels, levels, towns and that it does not overlap another.
+6. Release the citizen app and the portal, then give the government's accounts their claims.
+
+No page, chart or database rule changes. The citizen app needs the release because each phone works out which region a trip belongs to.
+
+## Firebase structure
+
+```
+regions/
+  india_tamil-nadu/
+    trips/{random id}     anonymous summaries
+    alerts/{id}           public advisories
+  sri-lanka/
+    trips/{random id}
+    alerts/{id}
+users/{uid}/trips/{id}    private backup, readable only by its owner
+offers/{id}               partner offers
+```
+
+A trip goes to one government only: the region it started in or, if it started outside every region, the one it ended in. The phone works this out from the same 1 km areas it already sends, so nothing more is collected. Trips outside every region are not sent.
+
+## Security model
+
+- **Database rules** decide what can be read. `regions/{id}/trips` opens only to a `government_admin` whose country and state give exactly that id. No account can read `regions/` as a whole, and a country account cannot read a state's data.
+- **The portal** asks only for its own region's path, ignores any record that neither starts nor ends in the region, and keeps each account in a separate scope, so nothing carries over from one sign-in to the next.
+- **Advisories** can be posted and withdrawn only by the region's own accounts. They are public, so any phone can read them. Each phone reads every region's and shows those for where it is, so the server is never told where that is.
+- **Taking access away** ends the sign-in. A page that is already open can keep reading for up to an hour, until its token runs out.
+- `tool/rules/test.js` checks these cases, including every attempt by one government to reach another's data.
+
+What the rules cannot check is whether a trip really happened. Any installed app may add summaries, so someone who takes the app apart could send made-up ones. Firebase App Check is the protection against that and is not set up yet.
+
+A government that may not store data outside its own country needs its own Firebase project. Build the app and portal for it with its own `lib/firebase_options.dart`.
 
 ---
 
@@ -386,6 +491,8 @@ A private copy of each trip, under a random account number:
 No other user and no officer can read it. Whoever administers the Firebase project can open it in the console, so that project should be run by the Yathri team and not by the department that receives the summaries.
 
 ## Shared with Government (Only with Consent)
+
+With the government of the region the trip was in, and no other:
 
 - Origin zone
 - Destination zone

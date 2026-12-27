@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yathri/core/utils/local_clock.dart';
 import 'package:yathri/features/government/data/anonymous_trip_summary_dto.dart';
 import 'package:yathri/features/government/domain/anonymous_trip_summary.dart';
+import 'package:yathri/features/government/regions/tamil_nadu.dart';
 import 'package:yathri/features/trips/data/trip_dto.dart';
 
 import '../fixtures.dart';
@@ -11,7 +13,8 @@ import '../fixtures.dart';
 /// sends the Government something it must never receive.
 void main() {
   group('what the Government receives', () {
-    final json = AnonymousTripSummaryDto.toJson(AnonymousTripSummary.fromTrip(trip()));
+    final clock = tamilNadu.clock;
+    final json = AnonymousTripSummaryDto.toJson(AnonymousTripSummary.fromTrip(trip(), clock), clock);
 
     test('is exactly six fields', () {
       expect(json.keys.toSet(), {'originZone', 'destinationZone', 'mode', 'distanceKm', 'hour', 'durationMin'});
@@ -34,19 +37,25 @@ void main() {
     });
 
     test('reads back unchanged', () {
-      final back = AnonymousTripSummaryDto.fromJson(json);
+      final back = AnonymousTripSummaryDto.fromJson(json, clock);
       expect(back.originZone, guindy);
       expect(back.destinationZone, velachery);
       expect(back.hour, 9);
       expect(back.weekday, DateTime.sunday);
-      expect(AnonymousTripSummaryDto.toJson(back), json);
+      expect(AnonymousTripSummaryDto.toJson(back, clock), json);
     });
   });
 
-  test('hours and days follow Indian time', () {
-    final s = AnonymousTripSummary.fromTrip(trip(start: DateTime.utc(2026, 12, 26, 19)));
+  test('hours and days follow local time in the region', () {
+    final s = AnonymousTripSummary.fromTrip(trip(start: DateTime.utc(2026, 12, 26, 19)), tamilNadu.clock);
     expect(s.hourStart, DateTime(2026, 12, 27)); // half past midnight on Sunday
     expect(s.weekday, DateTime.sunday);
+
+    // A later client may keep another time: 19:00 UTC is 11 pm in the Gulf.
+    const gulf = LocalClock(Duration(hours: 4), 'Gulf time');
+    final other = AnonymousTripSummary.fromTrip(trip(start: DateTime.utc(2026, 12, 26, 19)), gulf);
+    expect(other.hourStart, DateTime(2026, 12, 26, 23));
+    expect(AnonymousTripSummaryDto.toJson(other, gulf)['hour'], DateTime.utc(2026, 12, 26, 19).millisecondsSinceEpoch);
   });
 
   test('the private cloud backup leaves out the route', () {

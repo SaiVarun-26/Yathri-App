@@ -161,6 +161,8 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
       // Start from the trip as it is now, not as it was before the upload.
       final latest = _current(trip.id);
       if (latest == null) continue;
+      // Nothing new to save, such as for a trip outside every region.
+      if (!logKept && shared == latest.sharedWithGovernment) continue;
       await _put(shared == latest.sharedWithGovernment ? latest : latest.copyWith(sharedWithGovernment: shared));
     }
   }

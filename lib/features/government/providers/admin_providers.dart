@@ -4,18 +4,22 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/utils/india_time.dart';
 import '../../alerts/data/firebase_alerts_repository.dart';
 import '../../alerts/domain/local_alert.dart';
 import '../data/demo_data.dart';
 import '../data/gov_trip_reader.dart';
 import '../domain/anonymous_trip_summary.dart';
 import '../domain/daily_overview.dart';
-import '../domain/district.dart';
-import '../domain/district_traffic.dart';
+import '../domain/area_traffic.dart';
 import '../domain/mobility_analytics.dart';
+import '../domain/region.dart';
 import '../domain/traffic_filter.dart';
 import '../domain/travel_totals.dart';
+
+/// The client this dashboard is for: its geography, labels, clock and data
+/// path. Set once, from the signed-in account's claims, for as long as the
+/// dashboard is open. Everything below reads from it.
+final regionProvider = Provider<Region>((ref) => throw StateError('Open the dashboard with a region'));
 
 /// True when the portal is showing synthetic data instead of the backend.
 final adminDemoModeProvider = Provider<bool>((ref) => false);
@@ -30,17 +34,18 @@ final adminUserProvider = StreamProvider<User?>((ref) {
   return FirebaseAuth.instance.authStateChanges();
 });
 
-/// Indian time to the hour. A portal left open on a wall must roll over to a
+/// Local time in the region, to the hour. A portal left open on a wall must roll over to a
 /// new "today" by itself, even if no trip arrives at midnight.
 final portalHourProvider = NotifierProvider<PortalHour, DateTime>(PortalHour.new);
 
 class PortalHour extends Notifier<DateTime> {
   @override
   DateTime build() {
-    if (ref.watch(adminDemoModeProvider)) return _toHour(DemoData.clock());
-    final timer = Timer.periodic(const Duration(seconds: 20), (_) => state = _toHour(IndiaTime.now()));
+    final clock = ref.watch(regionProvider).config.clock;
+    if (ref.watch(adminDemoModeProvider)) return _toHour(DemoData.now(clock));
+    final timer = Timer.periodic(const Duration(seconds: 20), (_) => state = _toHour(clock.now()));
     ref.onDispose(timer.cancel);
-    return _toHour(IndiaTime.now());
+    return _toHour(clock.now());
   }
 
   static DateTime _toHour(DateTime t) => DateTime(t.year, t.month, t.day, t.hour);
@@ -64,32 +69,36 @@ class TrafficFilterNotifier extends Notifier<TrafficFilter> {
 final trafficFilterProvider =
     NotifierProvider<TrafficFilterNotifier, TrafficFilter>(TrafficFilterNotifier.new);
 
-/// The district the map is zoomed into. Null shows the whole state.
-class SelectedDistrictNotifier extends Notifier<District?> {
+/// The area the map is zoomed into. Null shows the whole region.
+class SelectedAreaNotifier extends Notifier<Area?> {
   @override
-  District? build() => null;
+  Area? build() => null;
 
-  void select(District? district) => state = district;
+  void select(Area? area) => state = area;
 }
 
-final selectedDistrictProvider =
-    NotifierProvider<SelectedDistrictNotifier, District?>(SelectedDistrictNotifier.new);
+final selectedAreaProvider =
+    NotifierProvider<SelectedAreaNotifier, Area?>(SelectedAreaNotifier.new);
+
+final _readerProvider = Provider<GovTripReader>(
+  (ref) => GovTripReader(ref.watch(portalDatabaseProvider), ref.watch(regionProvider)),
+);
 
 /// The last 30 days, always live. Every preset and the Home page read this, so
 /// switching between them is instant.
 final recentSnapshotProvider = StreamProvider<GovSnapshot>((ref) {
   if (ref.watch(adminDemoModeProvider)) {
-    return Stream.value(GovSnapshot(trips: DemoData.generate(), receivedAt: DateTime.now()));
+    return Stream.value(GovSnapshot(trips: DemoData.generate(ref.watch(regionProvider)), receivedAt: DateTime.now()));
   }
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
   final today = ref.watch(portalHourProvider.select((h) => DateTime(h.year, h.month, h.day)));
-  return GovTripReader(ref.watch(portalDatabaseProvider)).watch(from: const TrafficFilter().range(today).$1);
+  return ref.watch(_readerProvider).watch(from: const TrafficFilter().range(today).$1);
 });
 
 /// Trips for a custom range of dates, which may be older than 30 days.
 final _customSnapshotProvider = StreamProvider.family<GovSnapshot, (DateTime, DateTime)>((ref, dates) {
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
-  return GovTripReader(ref.watch(portalDatabaseProvider)).watch(from: dates.$1, to: dates.$2);
+  return ref.watch(_readerProvider).watch(from: dates.$1, to: dates.$2);
 });
 
 /// Reads the trips again after an error.
@@ -129,7 +138,8 @@ final filteredTripsProvider = Provider<AsyncValue<List<AnonymousTripSummary>>>((
 });
 
 final mobilitySummaryProvider = Provider<AsyncValue<MobilitySummary>>((ref) {
-  return ref.watch(filteredTripsProvider).whenData((trips) => const MobilityAnalytics().summarise(trips));
+  final analytics = MobilityAnalytics(ref.watch(regionProvider));
+  return ref.watch(filteredTripsProvider).whenData(analytics.summarise);
 });
 
 /// Clear-road speeds, learned from the last 30 days whatever the filter, so a
@@ -139,56 +149,81 @@ final congestionModelProvider = Provider<CongestionModel>((ref) {
   return CongestionModel.learn(recent.isNotEmpty ? recent : ref.watch(adminTripsProvider).value ?? const []);
 });
 
-/// Every district's figures for the current filters, busiest first.
-final districtTrafficProvider = Provider<List<DistrictTraffic>>(
-  (ref) => DistrictTrafficBuilder.build(
+/// Figures for the current filters for each area directly inside another, or
+/// on the first level when that is null, busiest first.
+final areaTrafficProvider = Provider.family<List<AreaTraffic>, Area?>((ref, inside) {
+  final region = ref.watch(regionProvider);
+  return AreaTrafficBuilder.build(
     ref.watch(filteredTripsProvider).value ?? const [],
     ref.watch(congestionModelProvider),
+    region,
+    areas: region.childrenOf(inside),
+  );
+});
+
+/// The same for every one of the smallest areas, such as all districts.
+final smallestAreasProvider = Provider<List<AreaTraffic>>(
+  (ref) => AreaTrafficBuilder.build(
+    ref.watch(filteredTripsProvider).value ?? const [],
+    ref.watch(congestionModelProvider),
+    ref.watch(regionProvider),
   ),
 );
 
-/// Trips today per district, whatever the filter. 0 when under the minimum.
-final districtTodayProvider = Provider<Map<District, int>>((ref) {
+/// Trips today for the areas on one level, whatever the filter. 0 when under
+/// the minimum.
+final areaTodayProvider = Provider.family<Map<Area, int>, int>((ref, level) {
+  final region = ref.watch(regionProvider);
   final now = ref.watch(portalHourProvider);
   final trips = const TrafficFilter(window: DateWindow.today)
       .apply(ref.watch(recentSnapshotProvider).value?.trips ?? const [], now);
+  final areas = [for (final a in region.areas) if (a.level == level) a];
   return {
-    for (final d in DistrictTrafficBuilder.build(trips, ref.watch(congestionModelProvider))) d.district: d.trips,
+    for (final a in AreaTrafficBuilder.build(trips, ref.watch(congestionModelProvider), region, areas: areas))
+      a.area: a.trips,
   };
 });
 
 /// What the strongest colour on the map stands for, in trips.
-final mapScaleProvider = Provider<int>((ref) => DistrictTrafficBuilder.busiest(
+final mapScaleProvider = Provider<int>((ref) => AreaTrafficBuilder.busiest(
       ref.watch(_datedTripsProvider).value ?? const [],
       ref.watch(trafficFilterProvider),
-      district: ref.watch(selectedDistrictProvider),
+      ref.watch(regionProvider),
+      inside: ref.watch(selectedAreaProvider),
     ));
 
-/// Everything the district view shows beyond [DistrictTraffic].
-final districtDetailProvider =
-    Provider.family<({List<HeatCell> heat, MobilitySummary summary}), District>((ref, district) {
+/// Trips for the current filters that start or end in an area, or all of them.
+final tripsInProvider = Provider.family<List<AnonymousTripSummary>, Area?>((ref, area) {
+  final region = ref.watch(regionProvider);
   final trips = ref.watch(filteredTripsProvider).value ?? const <AnonymousTripSummary>[];
-  final local = trips.where((t) => DistrictTrafficBuilder.touches(t, district)).toList();
+  return area == null ? trips : [for (final t in trips) if (AreaTrafficBuilder.touches(region, t, area)) t];
+});
+
+/// Everything the closest view of an area shows beyond [AreaTraffic].
+final areaDetailProvider = Provider.family<({List<HeatCell> heat, MobilitySummary summary}), Area>((ref, area) {
+  final region = ref.watch(regionProvider);
+  final trips = ref.watch(tripsInProvider(area));
   return (
-    heat: DistrictTrafficBuilder.heat(local, district),
-    summary: const MobilityAnalytics().summarise(local),
+    heat: AreaTrafficBuilder.heat(trips, region, area),
+    summary: MobilityAnalytics(region).summarise(trips),
   );
 });
 
-/// Trips by hour for a district or the whole state, and which hours to mark.
+/// Trips by hour for an area or the whole region, and which hours to mark.
 /// Covers the whole day whatever the time filter, so the chosen hours can be
 /// compared with the rest. With no time chosen, the busiest are marked.
-final dayHoursProvider = Provider.family<({List<int> hourly, List<int> marked}), District?>((ref, district) {
-  final day = ref.watch(_wholeDayProvider(district));
+final dayHoursProvider = Provider.family<({List<int> hourly, List<int> marked}), Area?>((ref, area) {
+  final day = ref.watch(_wholeDayProvider(area));
   final filter = ref.watch(trafficFilterProvider);
   final chosen = [for (var h = 0; h < 24; h++) if (filter.containsHour(h)) h];
   return (hourly: day.hourly, marked: chosen.length == 24 ? day.peakHours : chosen);
 });
 
-final _wholeDayProvider = Provider.family<MobilitySummary, District?>((ref, district) {
+final _wholeDayProvider = Provider.family<MobilitySummary, Area?>((ref, area) {
+  final region = ref.watch(regionProvider);
   final trips = ref.watch(_datedTripsProvider).value ?? const <AnonymousTripSummary>[];
-  return const MobilityAnalytics().summarise(
-    district == null ? trips : [for (final t in trips) if (DistrictTrafficBuilder.touches(t, district)) t],
+  return MobilityAnalytics(region).summarise(
+    area == null ? trips : [for (final t in trips) if (AreaTrafficBuilder.touches(region, t, area)) t],
   );
 });
 
@@ -196,7 +231,8 @@ final _wholeDayProvider = Provider.family<MobilitySummary, District?>((ref, dist
 final dailyOverviewProvider = Provider<AsyncValue<DailyOverview>>((ref) {
   final now = ref.watch(portalHourProvider);
   final model = ref.watch(congestionModelProvider);
-  return ref.watch(recentSnapshotProvider).whenData((s) => DailyOverview.build(s.trips, model, now));
+  final region = ref.watch(regionProvider);
+  return ref.watch(recentSnapshotProvider).whenData((s) => DailyOverview.build(s.trips, model, now, region));
 });
 
 /// Weekdays against weekends on the chosen dates, whatever the day filter.
@@ -216,10 +252,10 @@ final monthlyTrendProvider =
   final from = DateTime(today.year, today.month - 11);
   final GovSnapshot year;
   if (ref.watch(adminDemoModeProvider)) {
-    year = GovSnapshot(trips: DemoData.generate(days: today.difference(from).inDays + 1), receivedAt: today);
+    year = GovSnapshot(trips: DemoData.generate(ref.watch(regionProvider), days: today.difference(from).inDays + 1), receivedAt: today);
   } else {
     if (ref.watch(adminUserProvider).value == null) return (months: const <(DateTime, TravelTotals)>[], truncated: false);
-    year = await GovTripReader(ref.watch(portalDatabaseProvider)).load(from: from);
+    year = await ref.watch(_readerProvider).load(from: from);
   }
   return (months: monthlyTotals(year.trips, CongestionModel.learn(year.trips)), truncated: year.truncated);
 });
@@ -227,17 +263,19 @@ final monthlyTrendProvider =
 /// True while connected, false while the connection is down.
 final portalConnectionProvider = StreamProvider<bool>((ref) {
   if (ref.watch(adminDemoModeProvider)) return Stream.value(true);
-  return GovTripReader(ref.watch(portalDatabaseProvider)).connection();
+  return ref.watch(_readerProvider).connection();
 });
 
 // Public advisories -------------------------------------------------------
 
 final advisoriesPublisherProvider = Provider<AlertsPublisher?>(
-  (ref) => ref.watch(adminDemoModeProvider) ? null : FirebaseAlertsRepository(ref.watch(portalDatabaseProvider)),
+  (ref) => ref.watch(adminDemoModeProvider)
+      ? null
+      : FirebaseAlertsRepository(ref.watch(portalDatabaseProvider), ref.watch(regionProvider).config),
 );
 
 final advisoriesProvider = StreamProvider<List<LocalAlert>>((ref) {
   if (ref.watch(adminDemoModeProvider)) return Stream.value(const []);
   if (ref.watch(adminUserProvider).value == null) return const Stream.empty();
-  return FirebaseAlertsRepository(ref.watch(portalDatabaseProvider)).watch();
+  return FirebaseAlertsRepository(ref.watch(portalDatabaseProvider), ref.watch(regionProvider).config).watch();
 });

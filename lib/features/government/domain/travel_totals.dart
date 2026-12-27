@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import 'anonymous_trip_summary.dart';
-import 'district_traffic.dart';
+import 'area_traffic.dart';
 
-/// The headline figures for any group of trips: a day, a district, a month.
+/// The headline figures for any group of trips: a day, an area, a month.
 /// All are empty when the group is smaller than the privacy minimum.
 @immutable
 class TravelTotals {

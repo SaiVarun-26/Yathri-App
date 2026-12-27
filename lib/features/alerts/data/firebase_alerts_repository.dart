@@ -1,16 +1,19 @@
 import 'package:firebase_database/firebase_database.dart';
 
 import '../../../core/firebase/online.dart';
+import '../../government/domain/region_config.dart';
 import '../domain/local_alert.dart';
 
-/// Public alerts at `alerts/`: citizens read them, the portal posts them.
+/// One government's public alerts, at `regions/{client}/alerts`: citizens read
+/// them, that client's portal posts them.
 class FirebaseAlertsRepository implements AlertsRepository, AlertsPublisher {
-  FirebaseAlertsRepository(this._db);
+  FirebaseAlertsRepository(this._db, RegionConfig region) : _path = '${region.dataPath}/alerts';
   final FirebaseDatabase _db;
+  final String _path;
 
   @override
   Stream<List<LocalAlert>> watch() {
-    return _db.ref('alerts').orderByChild('issuedAt').limitToLast(30).onValue.map((event) {
+    return _db.ref(_path).orderByChild('issuedAt').limitToLast(30).onValue.map((event) {
       final raw = event.snapshot.value;
       if (raw is! Map) return const <LocalAlert>[];
       final alerts = <LocalAlert>[];
@@ -49,7 +52,7 @@ class FirebaseAlertsRepository implements AlertsRepository, AlertsPublisher {
     required DateTime expiresAt,
   }) async {
     await waitUntilOnline(_db);
-    await _db.ref('alerts').push().set({
+    await _db.ref(_path).push().set({
       'type': type.name,
       'title': title,
       'message': message,
@@ -61,6 +64,6 @@ class FirebaseAlertsRepository implements AlertsRepository, AlertsPublisher {
   @override
   Future<void> withdraw(String id) async {
     await waitUntilOnline(_db);
-    await _db.ref('alerts/$id').remove().timeout(_timeout);
+    await _db.ref('$_path/$id').remove().timeout(_timeout);
   }
 }

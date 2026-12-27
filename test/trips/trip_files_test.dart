@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
 import 'package:yathri/features/government/domain/anonymous_trip_summary.dart';
+import 'package:yathri/features/government/domain/region_config.dart';
 import 'package:yathri/features/government/services/background_sharing.dart';
 import 'package:yathri/features/trips/data/trip_dto.dart';
 import 'package:yathri/features/trips/data/trip_local_source.dart';
@@ -19,7 +20,7 @@ class _Uploader implements GovTripUploader {
   final sent = <AnonymousTripSummary>[];
 
   @override
-  Future<void> upload(AnonymousTripSummary summary) async {
+  Future<void> upload(RegionConfig region, AnonymousTripSummary summary) async {
     if (offline) throw TimeoutException('offline');
     sent.add(summary);
     await meanwhile?.call();
@@ -32,6 +33,7 @@ void main() {
   final finished = TripDto.fromDomain(trip());
 
   setUp(() async {
+    useRegionFiles();
     dir = await Directory.systemTemp.createTemp('yathri_test');
     tripsDirectory = () async => dir;
     SharedPreferences.setMockInitialValues({'share_anonymously': true, 'consent_since_ms': 0});
@@ -39,9 +41,10 @@ void main() {
   tearDown(() => dir.delete(recursive: true));
 
   /// A trip that finished two minutes ago and that the app has not collected.
-  Future<void> leaveWaiting() async {
-    await PendingTripInbox.put(finished);
-    final file = File('${dir.path}/pending_trips/${finished.id}.json');
+  Future<void> leaveWaiting([TripDto? other]) async {
+    final waiting = other ?? finished;
+    await PendingTripInbox.put(waiting);
+    final file = File('${dir.path}/pending_trips/${waiting.id}.json');
     await file.setLastModified(DateTime.now().subtract(const Duration(minutes: 2)));
   }
 
@@ -102,6 +105,14 @@ void main() {
       });
       await sharing.run();
       expect(up.sent, isEmpty);
+    });
+
+    test('keeps a trip outside every region on the phone', () async {
+      await leaveWaiting(TripDto.fromDomain(trip(from: bengaluru, to: bengaluru)));
+      final up = _Uploader();
+      expect(await BackgroundSharing(connect: () async => up).run(), isTrue, reason: 'nothing to try again');
+      expect(up.sent, isEmpty);
+      expect((await PendingTripInbox.take()).single.shared, isFalse);
     });
 
     test('does not bring a trip back that was erased during the upload', () async {
