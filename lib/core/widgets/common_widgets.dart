@@ -91,7 +91,11 @@ class StatTile extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 2),
-        Text(label, style: theme.textTheme.bodySmall),
+        // The gap keeps it clear of the figure beside it.
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Text(label, style: theme.textTheme.bodySmall),
+        ),
       ],
     );
   }

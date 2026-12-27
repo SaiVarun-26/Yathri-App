@@ -176,12 +176,12 @@ class _StoredCard extends ConsumerWidget {
     final backedUp = ref.watch(authSessionProvider).value?.cloud ?? false;
     return SoftCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: StatTile(value: '${s.trips}', label: 'Trips')),
-          Expanded(child: StatTile(value: '${s.routePoints}', label: 'Route points')),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: StatTile(value: Fmt.count(s.trips), label: 'Trips')),
+          Expanded(child: StatTile(value: Fmt.count(s.routePoints), label: 'Route points')),
           Expanded(
-              child: StatTile(
-                  value: s.since == null ? '–' : DateFormat('d MMM y').format(s.since!), label: 'Since')),
+            child: StatTile(value: s.since == null ? '–' : DateFormat('MMM y').format(s.since!), label: 'Since'),
+          ),
         ]),
         const SizedBox(height: 14),
         Text(
@@ -287,9 +287,14 @@ class _UploadHistoryState extends State<_UploadHistory> {
     final fmt = DateFormat('d MMM, h:mm a');
     return SoftCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: StatTile(value: Fmt.count(uploads.length), label: 'Summaries shared')),
-          Expanded(child: StatTile(value: fmt.format(uploads.first.time), label: 'Last upload')),
+          Expanded(
+            child: StatTile(
+              value: DateFormat('d MMM').format(uploads.first.time),
+              label: 'Last upload, ${DateFormat('h:mm a').format(uploads.first.time)}',
+            ),
+          ),
         ]),
         const Divider(height: 28),
         for (final u in uploads.take(_shown))
