@@ -41,24 +41,11 @@ class DataSourceChip extends ConsumerWidget {
     final status = ref.watch(liveStatusProvider);
     return Semantics(
       liveRegion: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: status == null ? const Color(0xFFF6E2D6) : PortalColors.surface,
-          border: Border.all(color: status == null ? const Color(0xFFF6E2D6) : PortalColors.line),
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (status != null) ...[StatusDot(PortalColors.live(status)), const SizedBox(width: 6)],
-          Text(
-            status?.label ?? 'Viewing Sample Data',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: status == null ? const Color(0xFF8E3A1B) : PortalColors.ink,
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-        ]),
-      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        StatusDot(status == null ? PortalColors.orange : PortalColors.live(status)),
+        const SizedBox(width: Gap.x1),
+        Text(status?.label ?? 'Viewing Sample Data', style: Theme.of(context).textTheme.labelMedium),
+      ]),
     );
   }
 }

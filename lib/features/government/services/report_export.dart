@@ -225,6 +225,6 @@ String percentText(double? share, {bool plus = false}) =>
 /// Kilograms, or tonnes once there is one.
 String co2Text(double kg) => kg <= 0
     ? '–'
-    : kg < 1000
+    : kg.round() < 1000
         ? '${kg.round()} kg'
         : '${(kg / 1000).toStringAsFixed(kg < 10000 ? 1 : 0)} t';

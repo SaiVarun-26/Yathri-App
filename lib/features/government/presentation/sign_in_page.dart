@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'portal_message.dart';
+import 'portal_theme.dart';
 
 /// Email and password sign-in. It knows no accounts and no regions: Firebase
 /// decides who gets in, and the account's claims decide what opens.
@@ -68,7 +69,7 @@ class _SignInPageState extends State<SignInPage> {
       title: 'Sign in',
       actions: [FilledButton(onPressed: _busy ? null : _signIn, child: Text(_busy ? 'Signing in…' : 'Sign in'))],
       children: [
-        const SizedBox(height: 20),
+        const SizedBox(height: Gap.x3),
         AutofillGroup(
           child: Column(children: [
             TextField(
@@ -78,7 +79,7 @@ class _SignInPageState extends State<SignInPage> {
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.username],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: Gap.x2),
             TextField(
               controller: _password,
               decoration: const InputDecoration(labelText: 'Password'),
@@ -90,13 +91,12 @@ class _SignInPageState extends State<SignInPage> {
         ),
         if (error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: Gap.x2),
             child: Semantics(
               liveRegion: true,
               child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
           ),
-        const SizedBox(height: 8),
       ],
     );
   }

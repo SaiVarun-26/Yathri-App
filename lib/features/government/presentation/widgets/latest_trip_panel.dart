@@ -33,12 +33,10 @@ class LatestTripPanel extends ConsumerWidget {
       'Data source': 'Citizen App',
       'Trip ID': id,
     };
-    return PortalPanel(
-      child: PortalFigures(minWidth: 150, children: [
-        for (final MapEntry(key: label, :value) in details.entries)
-          _Detail(label: label, value: value, icon: label == 'Transport mode' ? trip.mode.icon : null),
-      ]),
-    );
+    return PortalFigures(minWidth: 128, children: [
+      for (final MapEntry(key: label, :value) in details.entries)
+        _Detail(label: label, value: value, icon: label == 'Transport mode' ? trip.mode.icon : null),
+    ]);
   }
 }
 
@@ -54,9 +52,9 @@ class _Detail extends StatelessWidget {
     return MergeSemantics(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(label, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 2),
+        const SizedBox(height: Gap.half),
         Row(children: [
-          if (icon != null) ...[Icon(icon, size: 16, color: PortalColors.inkMuted), const SizedBox(width: 6)],
+          if (icon != null) ...[Icon(icon, size: 16, color: PortalColors.inkMuted), const SizedBox(width: Gap.x1)],
           Expanded(child: Text(value, style: theme.textTheme.labelLarge)),
         ]),
       ]),

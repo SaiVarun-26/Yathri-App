@@ -31,9 +31,11 @@ String _offset(LocalClock clock) {
   return 'UTC${minutes < 0 ? '−' : '+'}${minutes.abs() ~/ 60}${rest == 0 ? '' : ':${'$rest'.padLeft(2, '0')}'}';
 }
 
-/// The officer's profile in one line under the title bar.
+/// The officer's profile in one line under the title bar, with [status] at the
+/// other end where there is room for both.
 class OfficerBar extends ConsumerWidget {
-  const OfficerBar({super.key});
+  const OfficerBar({super.key, this.status});
+  final Widget? status;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,23 +46,28 @@ class OfficerBar extends ConsumerWidget {
         color: PortalColors.surface,
         border: Border(bottom: BorderSide(color: PortalColors.line)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        child: Row(children: [
-          for (final MapEntry(key: label, :value) in _profile(ref.watch(officerProvider)).entries)
-            Padding(
-              padding: const EdgeInsets.only(right: 24),
-              child: Text.rich(TextSpan(children: [
-                TextSpan(text: '$label  '),
-                TextSpan(
-                  text: value,
-                  style: const TextStyle(color: PortalColors.ink, fontWeight: FontWeight.w600),
+      child: Row(children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: Gap.x2, vertical: Gap.x1),
+            child: Row(children: [
+              for (final MapEntry(key: label, :value) in _profile(ref.watch(officerProvider)).entries)
+                Padding(
+                  padding: const EdgeInsets.only(right: Gap.x3),
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: '$label  '),
+                    TextSpan(
+                      text: value,
+                      style: const TextStyle(color: PortalColors.ink, fontWeight: FontWeight.w500),
+                    ),
+                  ]), style: style),
                 ),
-              ]), style: style),
-            ),
-        ]),
-      ),
+            ]),
+          ),
+        ),
+        if (status != null) Padding(padding: const EdgeInsets.symmetric(horizontal: Gap.x2), child: status),
+      ]),
     );
   }
 }
@@ -73,28 +80,29 @@ class AccountMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => PopupMenuButton<void>(
         tooltip: 'Account',
-        icon: const Icon(Icons.account_circle_outlined),
+        position: PopupMenuPosition.under,
+        icon: const Icon(Icons.account_circle_outlined, size: 20, color: PortalColors.ink),
         constraints: const BoxConstraints(minWidth: 280, maxWidth: 340),
         itemBuilder: (context) {
           final theme = Theme.of(context);
           return [
             PopupMenuItem(
               enabled: false,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              padding: const EdgeInsets.fromLTRB(Gap.x2, Gap.half, Gap.x2, Gap.x2),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 for (final MapEntry(key: label, :value) in {
                   ..._profile(ref.read(officerProvider)),
                   ..._settings(ref.read(regionProvider).config),
                 }.entries)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: Gap.x1),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Expanded(flex: 2, child: Text(label, style: theme.textTheme.bodySmall)),
                       Expanded(
                         flex: 3,
                         child: Text(
                           value,
-                          style: theme.textTheme.bodySmall?.copyWith(color: PortalColors.ink, fontWeight: FontWeight.w600),
+                          style: theme.textTheme.bodySmall?.copyWith(color: PortalColors.ink, fontWeight: FontWeight.w500),
                         ),
                       ),
                     ]),
@@ -102,7 +110,11 @@ class AccountMenu extends ConsumerWidget {
               ]),
             ),
             const PopupMenuDivider(),
-            PopupMenuItem(onTap: onSignOut, child: const Text('Sign out')),
+            PopupMenuItem(
+              padding: const EdgeInsets.symmetric(horizontal: Gap.x2),
+              onTap: onSignOut,
+              child: const Text('Sign out'),
+            ),
           ];
         },
       );

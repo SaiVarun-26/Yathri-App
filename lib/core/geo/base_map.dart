@@ -14,6 +14,10 @@ abstract final class BaseMap {
     defaultValue: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   );
 
+  /// Off in widget tests, which must not reach for the network.
+  @visibleForTesting
+  static bool online = true;
+
   static TileLayer tiles({required String packageName}) => TileLayer(
         urlTemplate: _url,
         userAgentPackageName: packageName,
@@ -21,16 +25,18 @@ abstract final class BaseMap {
       );
 
   /// Greyed-out tiles, so data drawn on top is the only colour on the map.
-  static Widget mutedTiles({required String packageName}) => ColorFiltered(
-        // Mostly luminance, lifted towards white.
-        colorFilter: const ColorFilter.matrix(<double>[
-          0.24, 0.40, 0.06, 0, 72, //
-          0.17, 0.47, 0.06, 0, 72, //
-          0.17, 0.40, 0.13, 0, 72, //
-          0, 0, 0, 1, 0, //
-        ]),
-        child: tiles(packageName: packageName),
-      );
+  static Widget mutedTiles({required String packageName}) => !online
+      ? const SizedBox.shrink()
+      : ColorFiltered(
+          // Luminance only, lifted towards a cool white.
+          colorFilter: const ColorFilter.matrix(<double>[
+            0.10, 0.33, 0.03, 0, 131, //
+            0.10, 0.33, 0.03, 0, 132, //
+            0.10, 0.33, 0.03, 0, 135, //
+            0, 0, 0, 1, 0, //
+          ]),
+          child: tiles(packageName: packageName),
+        );
 }
 
 /// Credit required by the OpenStreetMap licence on every map.

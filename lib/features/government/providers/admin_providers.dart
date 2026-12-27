@@ -10,6 +10,7 @@ import '../data/demo_data.dart';
 import '../data/gov_trip_reader.dart';
 import '../domain/anonymous_trip_summary.dart';
 import '../domain/area_traffic.dart';
+import '../domain/area_trend.dart';
 import '../domain/daily_overview.dart';
 import '../domain/data_source.dart';
 import '../domain/incoming_trip.dart';
@@ -227,24 +228,97 @@ final smallestAreasProvider = Provider<List<AreaTraffic>>(
   ),
 );
 
+/// Trips so far today, whatever the filter.
+final _tripsTodayProvider = Provider<List<AnonymousTripSummary>>((ref) => const TrafficFilter(window: DateWindow.today)
+    .apply(ref.watch(recentSnapshotProvider).value?.trips ?? const [], ref.watch(portalHourProvider)));
+
+/// Figures for today for the areas on one level, whatever the filter, busiest
+/// first.
+final areaTodayTrafficProvider = Provider.family<List<AreaTraffic>, int>((ref, level) {
+  final region = ref.watch(regionProvider);
+  return AreaTrafficBuilder.build(
+    ref.watch(_tripsTodayProvider),
+    ref.watch(congestionModelProvider),
+    region,
+    areas: [for (final a in region.areas) if (a.level == level) a],
+  );
+});
+
 /// Trips today for the areas on one level, whatever the filter. 0 when under
 /// the minimum.
-final areaTodayProvider = Provider.family<Map<Area, int>, int>((ref, level) {
+final areaTodayProvider = Provider.family<Map<Area, int>, int>(
+  (ref, level) => {for (final a in ref.watch(areaTodayTrafficProvider(level))) a.area: a.trips},
+);
+
+/// The last seven days of one area, whatever the filter.
+final areaTrendProvider = Provider.autoDispose.family<AreaTrend, Area>((ref, area) => AreaTrend.of(
+      ref.watch(recentSnapshotProvider).value?.trips ?? const [],
+      ref.watch(regionProvider),
+      area,
+      ref.watch(portalHourProvider),
+    ));
+
+/// How many 1 km zones the heatmap counts as one when the whole region is in
+/// view.
+const wideBlock = 10;
+
+/// Where trips start and end, for the heatmap: today's trips, whatever the
+/// filter.
+final heatTodayProvider = Provider<List<HeatCell>>(
+  (ref) => AreaTrafficBuilder.heat(ref.watch(_tripsTodayProvider), ref.watch(regionProvider), null, block: wideBlock),
+);
+
+/// The same as [wideBlock] for the open area: single zones at the closest
+/// view.
+final heatBlockProvider = Provider<int>((ref) {
+  final open = ref.watch(selectedAreaProvider);
+  if (open == null) return wideBlock;
+  return ref.watch(regionProvider).childrenOf(open).isEmpty ? 1 : wideBlock ~/ 2;
+});
+
+/// The same for the current filters, inside the open area.
+final heatProvider = Provider<List<HeatCell>>((ref) => AreaTrafficBuilder.heat(
+      ref.watch(filteredTripsProvider).value ?? const [],
+      ref.watch(regionProvider),
+      ref.watch(selectedAreaProvider),
+      block: ref.watch(heatBlockProvider),
+    ));
+
+/// How finely the time filter cuts the day: into hours, parts or not at all.
+/// Playing through the hours does not change it, so the scales below are not
+/// worked out again for each.
+final _timeStepProvider = Provider<TrafficFilter>((ref) => ref.watch(trafficFilterProvider.select((f) => f.hour != null
+    ? const TrafficFilter(hour: 0)
+    : TrafficFilter(dayPart: f.dayPart == DayPart.all ? DayPart.all : DayPart.morning))));
+
+/// What the strongest colour of [heatProvider] stands for, in trips.
+final heatScaleProvider = Provider<int>((ref) => AreaTrafficBuilder.busiest(
+      ref.watch(_datedTripsProvider).value ?? const [],
+      ref.watch(_timeStepProvider),
+      ref.watch(regionProvider),
+      inside: ref.watch(selectedAreaProvider),
+      block: ref.watch(heatBlockProvider),
+    ));
+
+/// Trips by hour for each of the smallest areas on the chosen dates, whatever
+/// the time filter. Hours under the minimum are 0.
+final areaHoursProvider = Provider<Map<Area, List<int>>>((ref) {
   final region = ref.watch(regionProvider);
-  final now = ref.watch(portalHourProvider);
-  final trips = const TrafficFilter(window: DateWindow.today)
-      .apply(ref.watch(recentSnapshotProvider).value?.trips ?? const [], now);
-  final areas = [for (final a in region.areas) if (a.level == level) a];
+  final hours = {for (final a in region.smallest) a: List<int>.filled(24, 0)};
+  for (final t in ref.watch(_datedTripsProvider).value ?? const <AnonymousTripSummary>[]) {
+    for (final area in {?region.of(t.originZone), ?region.of(t.destinationZone)}) {
+      hours[area]![t.hour]++;
+    }
+  }
   return {
-    for (final a in AreaTrafficBuilder.build(trips, ref.watch(congestionModelProvider), region, areas: areas))
-      a.area: a.trips,
+    for (final MapEntry(key: area, value: list) in hours.entries) area: [for (final n in list) n < 5 ? 0 : n],
   };
 });
 
 /// What the strongest colour on the map stands for, in trips.
 final mapScaleProvider = Provider<int>((ref) => AreaTrafficBuilder.busiest(
       ref.watch(_datedTripsProvider).value ?? const [],
-      ref.watch(trafficFilterProvider),
+      ref.watch(_timeStepProvider),
       ref.watch(regionProvider),
       inside: ref.watch(selectedAreaProvider),
     ));

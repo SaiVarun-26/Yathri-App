@@ -20,42 +20,22 @@ class AdvisoriesPage extends ConsumerWidget {
     final now = DateTime.now();
     final active = (alerts.value ?? const <LocalAlert>[]).where((a) => a.isActive(now)).toList();
 
-    final list = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('Showing to citizens now', style: theme.textTheme.titleMedium),
-      const SizedBox(height: 8),
-      if (alerts.hasError)
-        PortalPanel(child: Text('Could not load advisories. Check your connection.', style: theme.textTheme.bodyMedium))
-      else if (!alerts.hasValue)
-        PortalPanel(child: Text('Loading advisories…', style: theme.textTheme.bodyMedium))
-      else if (active.isEmpty)
-        PortalPanel(child: Text('No advisories are active.', style: theme.textTheme.bodyMedium))
-      else
-        for (final a in active) ...[_ActiveAdvisory(alert: a), const SizedBox(height: 8)],
-    ]);
-
     final writes = ref.watch(officerProvider).can(Permission.advisoriesWrite);
-    return LayoutBuilder(builder: (context, box) {
-      final wide = writes && box.maxWidth >= 860;
-      final side = box.maxWidth > 1180 ? (box.maxWidth - 1140) / 2 : 20.0;
-      return SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(side, 20, side, 32),
-        child: wide
-            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Expanded(child: _Composer()),
-                const SizedBox(width: 24),
-                Expanded(child: list),
-              ])
-            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (writes) ...const [_Composer(), SizedBox(height: 24)],
-                list,
-                if (!writes)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text('Your account can read notices but not publish them.', style: theme.textTheme.bodySmall),
-                  ),
-              ]),
-      );
-    });
+    final list = PortalPanel(
+      title: 'Showing to citizens now',
+      note: writes ? null : 'Your account can read notices but not publish them.',
+      padding: active.isEmpty ? const EdgeInsets.all(Gap.x2) : const EdgeInsets.only(top: Gap.x2),
+      child: alerts.hasError
+          ? Text('Could not load advisories. Check your connection.', style: theme.textTheme.bodyMedium)
+          : !alerts.hasValue
+              ? Text('Loading advisories…', style: theme.textTheme.bodyMedium)
+              : active.isEmpty
+                  ? Text('No advisories are active.', style: theme.textTheme.bodyMedium)
+                  : Column(children: [for (final a in active) _ActiveAdvisory(alert: a)]),
+    );
+    return PortalPage(name: 'advisories', children: [
+      if (writes) PortalRow(from: 860, children: [(2, const _Composer()), (3, list)]) else list,
+    ]);
   }
 }
 
@@ -132,58 +112,57 @@ class _ComposerState extends ConsumerState<_Composer> {
     final publisher = ref.watch(advisoriesPublisherProvider);
     return Form(
       key: _form,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('New advisory', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 8),
-        PortalPanel(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            DropdownButtonFormField<AlertType>(
-              initialValue: _type,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Type'),
-              items: [for (final t in AlertType.values) DropdownMenuItem(value: t, child: Text(t.label))],
-              onChanged: (t) => setState(() => _type = t ?? _type),
+      child: PortalPanel(
+        title: 'New advisory',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          DropdownButtonFormField<AlertType>(
+            initialValue: _type,
+            style: theme.textTheme.bodyLarge,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Type'),
+            items: [for (final t in AlertType.values) DropdownMenuItem(value: t, child: Text(t.label))],
+            onChanged: (t) => setState(() => _type = t ?? _type),
+          ),
+          const SizedBox(height: Gap.x2),
+          TextFormField(
+            controller: _title,
+            maxLength: 80,
+            decoration: InputDecoration(
+              labelText: 'Title',
+              hintText: ref.watch(regionProvider).config.advisoryExample,
             ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _title,
-              maxLength: 80,
-              decoration: InputDecoration(
-                labelText: 'Title',
-                hintText: ref.watch(regionProvider).config.advisoryExample,
-              ),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a title' : null,
+            validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a title' : null,
+          ),
+          const SizedBox(height: Gap.x1),
+          TextFormField(
+            controller: _message,
+            maxLength: 300,
+            minLines: 3,
+            maxLines: 6,
+            decoration: const InputDecoration(labelText: 'Message', alignLabelWithHint: true),
+            validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a message' : null,
+          ),
+          const SizedBox(height: Gap.x1),
+          DropdownButtonFormField<String>(
+            initialValue: _duration,
+            style: theme.textTheme.bodyLarge,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Show for'),
+            items: [for (final d in _durations.keys) DropdownMenuItem(value: d, child: Text(d))],
+            onChanged: (d) => setState(() => _duration = d ?? _duration),
+          ),
+          const SizedBox(height: Gap.x2),
+          FilledButton(
+            onPressed: _busy || publisher == null ? null : () => _publish(publisher),
+            child: Text(_busy ? 'Publishing…' : 'Publish'),
+          ),
+          if (publisher == null)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.x1),
+              child: Text('Publishing is off while viewing sample data.', style: theme.textTheme.bodySmall),
             ),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: _message,
-              maxLength: 300,
-              minLines: 3,
-              maxLines: 6,
-              decoration: const InputDecoration(labelText: 'Message', alignLabelWithHint: true),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a message' : null,
-            ),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(
-              initialValue: _duration,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Show for'),
-              items: [for (final d in _durations.keys) DropdownMenuItem(value: d, child: Text(d))],
-              onChanged: (d) => setState(() => _duration = d ?? _duration),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy || publisher == null ? null : () => _publish(publisher),
-              child: Text(_busy ? 'Publishing…' : 'Publish'),
-            ),
-            if (publisher == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text('Publishing is off while viewing sample data.', style: theme.textTheme.bodySmall),
-              ),
-          ]),
-        ),
-      ]),
+        ]),
+      ),
     );
   }
 }
@@ -218,7 +197,9 @@ class _ActiveAdvisory extends ConsumerWidget {
     final theme = Theme.of(context);
     final publisher = ref.watch(advisoriesPublisherProvider);
     final until = alert.expiresAt;
-    return PortalPanel(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Gap.x2, vertical: 12),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: PortalColors.line))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Text(alert.title, style: theme.textTheme.titleMedium)),
@@ -226,13 +207,13 @@ class _ActiveAdvisory extends ConsumerWidget {
             TextButton(onPressed: () => _withdraw(context, publisher), child: const Text('Withdraw')),
         ]),
         Text(alert.message, style: theme.textTheme.bodyMedium),
-        const SizedBox(height: 6),
+        const SizedBox(height: Gap.half),
         Text(
           [
             alert.type.label,
             if (until != null) 'until ${DateFormat('d MMM, h:mm a').format(until)}',
           ].join(', '),
-          style: theme.textTheme.bodySmall?.copyWith(color: PortalColors.inkMuted),
+          style: theme.textTheme.bodySmall,
         ),
       ]),
     );

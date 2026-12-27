@@ -160,10 +160,10 @@ A separate web portal gives planners anonymous mobility analytics, live from the
 
 - **Accounts**: officers sign in with Firebase. Their account decides the region, the pages they see and whether they may publish notices
 - **Live or sample data**: one switch in the title bar, with a chip that shows whether the live feed is connected
-- **Home**: today's trips and distance, district coverage, congestion index, average speed, distance and duration, peak hour, most used transport, most congested district and CO₂, with most compared with the same finished hours of yesterday, and the last 7 days with the 7 before
-- **Map**: the region's areas, coloured by trips or congestion. Hover one for its trips, congestion, average speed and peak hour; click it to zoom in one level, down to a 1 km heatmap
+- **Home**: a map of today's traffic, with a summary beside it: trips and distance, district coverage, congestion index, average speed, distance and duration, peak hour, most used transport, most congested district and CO₂, with most compared with the same finished hours of yesterday, and the last 7 days with the 7 before
+- **Map**: a density heatmap of the whole region, or its areas coloured by trips or congestion. Hover an area for today's trips, congestion, average speed, peak hour and trend; click it to zoom in one level, down to a 1 km heatmap. The panel beside the map can be hidden
 - **Time slider**: play or scrub through the hours of the day and watch the traffic change
-- **Analytics**: trips, distance, duration, mode split, peak hours, weekdays against weekends, monthly trend and a sortable district comparison, with CSV and PDF export
+- **Analytics**: trips, distance, duration, mode split, peak hours, a calendar of trips per day, weekdays against weekends, the busiest districts through the day, monthly trend and a district comparison to search and sort, with CSV and PDF export
 - **Filters**: morning, afternoon, evening, night, weekday, weekend and any date range
 - Origin–destination flows, shown as a table and never as routes
 - Public transport demand and planning recommendations
@@ -178,7 +178,18 @@ Borders are simplified to about 400 m, so they are fine for a regional view but 
 
 Congestion compares each road trip with the clear-road speed (85th percentile) of trips by the same mode and of similar length. A congestion index of 40 means trips take 40% longer than on a clear road.
 
+The heatmap spreads each place's trips smoothly into the places around it. It never draws a single trip: it counts squares of 10 km for a whole region, 5 km for a province and 1 km for a district, and leaves out any square with fewer than 5 trips.
+
 No personally identifiable information is visible.
+
+### Design
+
+The portal's look is set in one file, `lib/features/government/presentation/portal_theme.dart`. The citizen app has its own theme.
+
+- **Colour**: white panels on `#F6F7F9`, lines in `#E5E7EB`, text in `#111827` and `#6B7280`, and one accent, `#2563EB`. Green, yellow, orange and red are kept for traffic
+- **Type**: [Inter](https://rsms.me/inter/) in three weights, in `assets/fonts/inter` under the SIL Open Font License, so no font is downloaded from another company
+- **Spacing**: steps of 8 px, with 4 inside controls
+- **Motion**: 160 ms on hover, 240 ms between pages, 600 ms for figures and charts. All of it is off if the officer's device asks for less motion
 
 ---
 

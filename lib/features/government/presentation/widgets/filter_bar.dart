@@ -10,7 +10,10 @@ import 'portal_widgets.dart';
 
 /// Date, day and time-of-day filters. They apply to every page.
 class TrafficFilterBar extends ConsumerWidget {
-  const TrafficFilterBar({super.key});
+  const TrafficFilterBar({super.key, this.floating = false});
+
+  /// Over the map, without a strip of its own.
+  final bool floating;
 
   Future<void> _pickDates(BuildContext context, WidgetRef ref) async {
     final notifier = ref.read(trafficFilterProvider.notifier);
@@ -48,55 +51,63 @@ class TrafficFilterBar extends ConsumerWidget {
             ? '${d.format(filter.customFrom!)} – ${d.format(filter.customTo!)}'
             : w.label;
 
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: PortalColors.surface,
-        border: Border(bottom: BorderSide(color: PortalColors.line)),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(children: [
-          _Group(
-            label: 'Dates',
-            children: [
-              for (final w in DateWindow.values)
-                PortalSegment(
-                  label: windowLabel(w),
-                  selected: filter.window == w,
-                  onTap: () => w == DateWindow.custom ? _pickDates(context, ref) : notifier.setWindow(w),
-                ),
-            ],
-          ),
-          const SizedBox(width: 16),
-          _Group(
-            label: 'Days',
-            children: [
-              for (final k in DayKind.values)
-                PortalSegment(
-                  label: k.label,
-                  selected: filter.dayKind == k,
-                  onTap: () => notifier.setDayKind(k),
-                ),
-            ],
-          ),
-          const SizedBox(width: 16),
-          _Group(
-            label: 'Time',
-            children: [
-              for (final p in DayPart.values)
-                PortalSegment(
-                  label: p.label,
-                  tooltip: p.hours,
-                  selected: filter.hour == null && filter.dayPart == p,
-                  onTap: () => notifier.setDayPart(p),
-                ),
-            ],
-          ),
-        ]),
-      ),
+    final filters = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: floating
+          ? EdgeInsets.zero
+          : EdgeInsets.symmetric(
+              horizontal: MediaQuery.sizeOf(context).width < 720 ? Gap.x2 : Gap.x3,
+              vertical: Gap.x1,
+            ),
+      child: Row(children: [
+        _Group(
+          label: 'Dates',
+          children: [
+            for (final w in DateWindow.values)
+              PortalSegment(
+                label: windowLabel(w),
+                selected: filter.window == w,
+                onTap: () => w == DateWindow.custom ? _pickDates(context, ref) : notifier.setWindow(w),
+              ),
+          ],
+        ),
+        SizedBox(width: floating ? Gap.x1 : Gap.x2),
+        _Group(
+          label: 'Days',
+          children: [
+            for (final k in DayKind.values)
+              PortalSegment(
+                label: k.label,
+                selected: filter.dayKind == k,
+                onTap: () => notifier.setDayKind(k),
+              ),
+          ],
+        ),
+        SizedBox(width: floating ? Gap.x1 : Gap.x2),
+        _Group(
+          label: 'Time',
+          children: [
+            for (final p in DayPart.values)
+              PortalSegment(
+                label: p.label,
+                tooltip: p.hours,
+                selected: filter.hour == null && filter.dayPart == p,
+                onTap: () => notifier.setDayPart(p),
+              ),
+          ],
+        ),
+      ]),
     );
+    return floating
+        ? filters
+        : Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: PortalColors.surface,
+              border: Border(bottom: BorderSide(color: PortalColors.line)),
+            ),
+            child: filters,
+          );
   }
 }
 
@@ -106,10 +117,12 @@ class _Group extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(width: 8),
-        PortalSegments(children: children),
+  Widget build(BuildContext context) => PortalSegments(children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 12, right: Gap.half),
+          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        ...children,
       ]);
 }
 

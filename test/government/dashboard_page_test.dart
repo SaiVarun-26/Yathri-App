@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yathri/core/geo/base_map.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
 import 'package:yathri/features/government/domain/data_source.dart';
 import 'package:yathri/features/government/domain/region.dart';
@@ -24,6 +25,7 @@ void main() {
   late Region region;
   setUpAll(() async => region = await loadRegion(tamilNadu));
   setUp(() {
+    BaseMap.online = false;
     SharedPreferences.setMockInitialValues({});
     db = FakeDatabase();
   });
@@ -93,6 +95,8 @@ void main() {
     expect(find.text('51 km'), findsOneWidget, reason: 'six trips of 8.5 km');
 
     await tester.tap(find.text('Analytics'));
+    await tester.pump();
+    // The figures count up to their values.
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('51 km'), findsOneWidget);
     await travel(tester, 2);

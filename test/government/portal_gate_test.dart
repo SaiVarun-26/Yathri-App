@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yathri/core/geo/base_map.dart';
 import 'package:yathri/features/government/data/gov_trip_uploader.dart';
 import 'package:yathri/features/government/data/region_loader.dart';
 import 'package:yathri/features/government/domain/region_config.dart';
@@ -34,6 +35,7 @@ void main() {
     await loadRegion(sriLanka);
   });
   setUp(() async {
+    BaseMap.online = false;
     db = FakeDatabase();
     kumar = FakeAccount('kumar@tn.example', displayName: 'S. Kumar', claims: profile('India', 'Tamil Nadu', 'Tamil Nadu Transport Authority'));
     perera = FakeAccount('perera@lk.example', displayName: 'N. Perera', claims: profile('Sri Lanka', 'National', 'Sri Lanka Transport Authority'));

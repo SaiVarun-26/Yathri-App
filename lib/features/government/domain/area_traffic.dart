@@ -192,18 +192,29 @@ abstract final class AreaTrafficBuilder {
     return out..sort((a, b) => a.trips == b.trips ? a.area.name.compareTo(b.area.name) : b.trips.compareTo(a.trips));
   }
 
-  /// Trip starts and ends per 1 km zone inside [area], busiest first. Zones
-  /// below the minimum group are left out.
+  /// Trip starts and ends per 1 km zone inside [area], or in the whole region
+  /// when that is null, busiest first. Zones below the minimum group are left
+  /// out.
+  ///
+  /// With a [block] of more than 1, that many zones by that many are counted
+  /// as one, under the zone in their middle. Seen from far away this shows
+  /// towns whose single zones are all too quiet, by the same minimum.
   static List<HeatCell> heat(
     List<AnonymousTripSummary> trips,
     Region region,
-    Area area, {
+    Area? area, {
+    int block = 1,
     int minGroupSize = 5,
   }) {
     final counts = <Zone, int>{};
+    Zone? placeOf(Zone zone) {
+      final smallest = region.of(zone);
+      return smallest == null || area != null && !smallest.isWithin(area) ? null : _blockOf(zone, block);
+    }
+
     for (final t in trips) {
-      for (final z in {t.originZone, t.destinationZone}) {
-        if (region.of(z)?.isWithin(area) ?? false) counts[z] = (counts[z] ?? 0) + 1;
+      for (final z in {?placeOf(t.originZone), ?placeOf(t.destinationZone)}) {
+        counts[z] = (counts[z] ?? 0) + 1;
       }
     }
     return [
@@ -212,17 +223,32 @@ abstract final class AreaTrafficBuilder {
     ]..sort((a, b) => b.weight.compareTo(a.weight));
   }
 
+  static Zone _blockOf(Zone zone, int size) {
+    int middle(int index) => (index / size).floor() * size + size ~/ 2;
+    return size == 1 ? zone : Zone(middle(zone.latIndex), middle(zone.lngIndex));
+  }
+
   /// The most trips any one place reaches at any time of day. Shading is
   /// measured against this, so a quiet hour looks quiet instead of being
   /// stretched to fill the scale.
   ///
   /// [trips] should not be filtered by time of day. Places are the areas
-  /// directly inside [inside], or its 1 km zones when it has none.
-  static int busiest(List<AnonymousTripSummary> trips, TrafficFilter filter, Region region, {Area? inside}) {
+  /// directly inside [inside], or its 1 km zones when it has none. If [block]
+  /// is given they are the blocks of [heat] instead.
+  static int busiest(
+    List<AnonymousTripSummary> trips,
+    TrafficFilter filter,
+    Region region, {
+    Area? inside,
+    int? block,
+  }) {
     final areas = region.childrenOf(inside).toSet();
     Object? placeOf(Zone zone) {
       final smallest = region.of(zone);
-      if (areas.isEmpty) return smallest != null && smallest.isWithin(inside!) ? zone : null;
+      if (block != null || areas.isEmpty) {
+        final counts = smallest != null && (inside == null || smallest.isWithin(inside));
+        return counts ? _blockOf(zone, block ?? 1) : null;
+      }
       final area = smallest?.atLevel(areas.first.level);
       return areas.contains(area) ? area : null;
     }

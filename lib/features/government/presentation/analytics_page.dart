@@ -13,6 +13,8 @@ import '../domain/travel_totals.dart';
 import '../providers/admin_providers.dart';
 import '../services/report_export.dart';
 import 'portal_theme.dart';
+import 'widgets/portal_charts.dart';
+import 'widgets/portal_table.dart';
 import 'widgets/portal_widgets.dart';
 
 /// Every figure for the chosen dates and times, ready to export.
@@ -24,96 +26,81 @@ class AnalyticsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final trips = ref.watch(filteredTripsProvider).value ?? const [];
     final totals = TravelTotals.of(trips, ref.watch(congestionModelProvider));
-    final (weekday, weekend) = ref.watch(weekSplitProvider);
     final hours = ref.watch(dayHoursProvider(null));
-    final month = DateFormat('MMM y');
-    final date = DateFormat('d MMM');
     final region = ref.watch(regionProvider).config;
+    final modes = summary.modeShare.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
     return PortalPage(name: 'analytics', children: [
       _ExportBar(summary: summary, totals: totals),
-      const SizedBox(height: 12),
       PortalPanel(
-        child: PortalFigures(minWidth: 150, children: [
-          PortalFigure(value: formatCount(context, totals.trips), label: 'Trips'),
+        child: PortalFigures(children: [
+          PortalFigure(label: 'Trips', value: totals.trips, format: (n) => region.count(n.round())),
           PortalFigure(
-            value: region.distance(totals.km),
             label: 'Distance travelled',
+            value: totals.km,
+            format: (n) => region.distance(n.toDouble()),
             note: totals.avgKm == null ? null : '${region.distance(totals.avgKm!, exact: true)} a trip',
           ),
-          PortalFigure(value: minutesText(totals.avgMinutes), label: 'Average duration'),
+          PortalFigure.text(label: 'Average duration', text: minutesText(totals.avgMinutes)),
+          PortalFigure(label: 'Average road speed', value: totals.speedKmh, format: (n) => region.speed(n.toDouble())),
           PortalFigure(
-            value: totals.speedKmh == null ? '–' : region.speed(totals.speedKmh!),
-            label: 'Average road speed',
-          ),
-          PortalFigure(
-            value: percentText(totals.delay, plus: true),
             label: 'Extra travel time',
-            colour: totals.delay == null ? null : PortalColors.congestion(CongestionLevel.of(totals.delay!)),
+            value: totals.delay,
+            format: (n) => percentText(n.toDouble(), plus: true),
+            level: totals.delay == null ? null : CongestionLevel.of(totals.delay!),
           ),
-          PortalFigure(
-            value: summary.peakHours.isEmpty ? '–' : summary.peakHours.map(hourLabel).join(', '),
+          PortalFigure.text(
             label: 'Peak hours',
+            text: summary.peakHours.isEmpty ? '–' : summary.peakHours.map(hourLabel).join(', '),
           ),
-          PortalFigure(value: percentText(totals.publicShare), label: 'Public transport'),
-          PortalFigure(value: co2Text(totals.co2Kg), label: 'CO₂ estimate'),
+          PortalFigure(label: 'Public transport', value: totals.publicShare, format: (n) => percentText(n.toDouble())),
+          PortalFigure.text(label: 'CO₂ estimate', text: co2Text(totals.co2Kg)),
         ]),
       ),
-      PortalHeading('Peak hours', note: 'Trips by the hour they started, ${region.clock.name}.'),
-      PortalPanel(child: HourChart(hourly: hours.hourly, peaks: hours.marked, height: 160)),
-      const PortalHeading('Mode split'),
-      PortalPanel(
-        child: Column(children: [
-          for (final e in (summary.modeShare.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
-            ShareRow(icon: e.key.icon, label: e.key.label, share: e.value),
-        ]),
-      ),
-      const PortalHeading('Weekdays and weekends', note: 'For the chosen dates and times.'),
-      _TotalsTable(name: 'week', first: '', rows: [('Monday to Friday', weekday), ('Saturday and Sunday', weekend)]),
-      const PortalHeading('Trips per day'),
-      PortalPanel(
-        child: summary.dailyTrips.isEmpty
-            ? Text('No day has 5 or more trips.', style: Theme.of(context).textTheme.bodyMedium)
-            : PortalBars(bars: [
-                for (final e in summary.dailyTrips)
-                  PortalBar(date.format(e.key), e.value, '${date.format(e.key)}: ${formatCount(context, e.value)} trips'),
-              ]),
-      ),
-      const PortalHeading('Monthly trend', note: 'The last 12 months, whatever the filters.'),
-      switch (ref.watch(monthlyTrendProvider)) {
-        AsyncData(:final value) when value.months.isEmpty => PortalPanel(
-            child: Text('No month has 5 or more trips yet.', style: Theme.of(context).textTheme.bodyMedium),
+      PortalRow(children: [
+        (
+          2,
+          PortalPanel(
+            title: 'Trips by hour',
+            note: 'By the hour they started, ${region.clock.name}.',
+            child: HourChart(hourly: hours.hourly, peaks: hours.marked, height: 232),
           ),
-        AsyncData(:final value) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            PortalPanel(
-              child: PortalBars(showValues: true, bars: [
-                for (final (m, t) in value.months)
-                  PortalBar(DateFormat('MMM').format(m), t.trips, '${month.format(m)}: ${formatCount(context, t.trips)} trips'),
-              ]),
-            ),
-            const SizedBox(height: 8),
-            _TotalsTable(name: 'months', first: 'Month', rows: [
-              for (final (m, t) in value.months.reversed) (month.format(m), t),
-            ]),
-            if (value.truncated)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'There are more trips than can be loaded at once, so the earliest months are incomplete.',
-                  style: Theme.of(context).textTheme.bodySmall,
+        ),
+        (
+          1,
+          PortalPanel(
+            title: 'Mode split',
+            child: Column(children: [
+              for (final e in modes)
+                BarRow(
+                  icon: e.key.icon,
+                  label: e.key.label,
+                  share: e.value / modes.first.value,
+                  value: percentText(e.value),
                 ),
-              ),
-          ]),
-        AsyncError() => PortalPanel(
-            child: Row(children: [
-              const Expanded(child: Text('Could not load the last 12 months.')),
-              TextButton(onPressed: () => ref.invalidate(earlierTripsProvider), child: const Text('Try again')),
             ]),
           ),
-        _ => const PortalPanel(child: LinearProgressIndicator()),
-      },
-      PortalHeading('${region.smallest.title} comparison', note: 'Select a column to sort by it.'),
-      const _AreaTable(),
+        ),
+      ]),
+      PortalRow(children: [
+        (
+          2,
+          PortalPanel(
+            title: 'Trips per day',
+            note: 'A column a week. Darker days are busier.',
+            child: HeatCalendar(days: summary.dailyTrips),
+          ),
+        ),
+        (1, const _WeekSplit()),
+      ]),
+      const _HoursByArea(),
+      const _MonthlyTrend(),
+      PortalPanel(
+        title: '${region.smallest.title} comparison',
+        note: 'Select a column to sort by it.',
+        padding: const EdgeInsets.only(top: Gap.x2, bottom: Gap.x1),
+        child: const _AreaTable(),
+      ),
     ]);
   }
 }
@@ -139,6 +126,7 @@ class _ExportBar extends ConsumerWidget {
     final areas = ref.watch(smallestAreasProvider);
     final sample = ref.watch(adminDemoModeProvider);
     final filter = describeFilter(ref.watch(trafficFilterProvider), now);
+    final filterTitle = '${filter[0].toUpperCase()}${filter.substring(1)}';
     // An export waits for the monthly trend instead of leaving it out.
     Future<List<(DateTime, TravelTotals)>> months() async {
       if (!sample) await ref.read(earlierTripsProvider.future);
@@ -155,78 +143,53 @@ class _ExportBar extends ConsumerWidget {
     };
 
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: Gap.x1,
+      runSpacing: Gap.x1,
+      alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        MenuAnchor(
-          menuChildren: [
-            for (final MapEntry(key: label, value: build) in tables.entries)
-              MenuItemButton(
-                onPressed: () => _run(context, () async => ReportExport.csv(await build(), now, sample: sample)),
-                child: Text(label),
-              ),
-          ],
-          builder: (_, menu, _) => OutlinedButton.icon(
-            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-            icon: const Icon(Icons.table_view_outlined, size: 18),
-            label: const Text('Export CSV'),
+        Text(filterTitle, style: Theme.of(context).textTheme.titleMedium),
+        Wrap(spacing: Gap.x1, runSpacing: Gap.x1, children: [
+          MenuAnchor(
+            menuChildren: [
+              for (final MapEntry(key: label, value: build) in tables.entries)
+                MenuItemButton(
+                  onPressed: () => _run(context, () async => ReportExport.csv(await build(), now, sample: sample)),
+                  child: Text(label),
+                ),
+            ],
+            builder: (_, menu, _) => OutlinedButton.icon(
+              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+              icon: const Icon(Icons.table_view_outlined),
+              label: const Text('Export CSV'),
+            ),
           ),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => _run(
-            context,
-            () async => ReportExport.pdf(ReportData(
-              region: region.config,
-              filter: '${filter[0].toUpperCase()}${filter.substring(1)}',
-              createdAt: region.config.clock.now(),
-              totals: totals,
-              summary: summary,
-              weekday: ref.read(weekSplitProvider).$1,
-              weekend: ref.read(weekSplitProvider).$2,
-              areas: areas,
-              sample: sample,
-              months: await months(),
-            )),
+          OutlinedButton.icon(
+            onPressed: () => _run(
+              context,
+              () async => ReportExport.pdf(ReportData(
+                region: region.config,
+                filter: filterTitle,
+                createdAt: region.config.clock.now(),
+                totals: totals,
+                summary: summary,
+                weekday: ref.read(weekSplitProvider).$1,
+                weekend: ref.read(weekSplitProvider).$2,
+                areas: areas,
+                sample: sample,
+                months: await months(),
+              )),
+            ),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('Export PDF'),
           ),
-          icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-          label: const Text('Export PDF'),
-        ),
-        Text(filter, style: Theme.of(context).textTheme.bodySmall),
+        ]),
       ],
     );
   }
 }
 
-/// One row of totals per group, scrolling sideways when it does not fit.
-class _TotalsTable extends ConsumerWidget {
-  const _TotalsTable({required this.name, required this.first, required this.rows});
-  final String name;
-  final String first;
-  final List<(String, TravelTotals)> rows;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => _WideTable(
-        name: name,
-        table: DataTable(
-          columnSpacing: 24,
-          dataRowMinHeight: 40,
-          dataRowMaxHeight: double.infinity,
-          headingTextStyle: _heading(context),
-          dataTextStyle: Theme.of(context).textTheme.bodyMedium,
-          columns: [
-            DataColumn(label: Text(first)),
-            for (final c in _columns) DataColumn(label: Text(c), numeric: true),
-          ],
-          rows: [
-            for (final (label, totals) in rows)
-              DataRow(cells: [DataCell(Text(label)), for (final v in _cells(ref.watch(regionProvider).config, totals)) DataCell(Text(v))]),
-          ],
-        ),
-      );
-}
-
-const _columns = ['Trips', 'Average distance', 'Average time', 'Road speed', 'Extra time', 'Public transport', 'CO₂'];
+const _measures = ['Trips', 'Average distance', 'Average time', 'Road speed', 'Extra time', 'Public transport', 'CO₂'];
 
 List<String> _cells(RegionConfig region, TravelTotals t) => [
       t.hasData ? region.count(t.trips) : 'Under 5',
@@ -238,87 +201,182 @@ List<String> _cells(RegionConfig region, TravelTotals t) => [
       co2Text(t.co2Kg),
     ];
 
-TextStyle? _heading(BuildContext context) =>
-    Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600);
+/// What each of [_measures] sorts by. Places without enough trips stay last.
+List<num?> _values(TravelTotals t) => [
+      t.hasData ? t.trips : null,
+      t.avgKm,
+      t.avgMinutes,
+      t.speedKmh,
+      t.delay,
+      t.publicShare,
+      t.hasData ? t.co2Kg : null,
+    ];
 
-class _WideTable extends StatelessWidget {
-  const _WideTable({required this.name, required this.table});
-  final String name;
-  final Widget table;
+/// Weekdays beside weekends, a measure a line.
+class _WeekSplit extends ConsumerWidget {
+  const _WeekSplit();
 
   @override
-  Widget build(BuildContext context) => PortalPanel(
-        padding: EdgeInsets.zero,
-        child: LayoutBuilder(
-          builder: (context, box) => SingleChildScrollView(
-            key: PageStorageKey('table-$name'),
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(constraints: BoxConstraints(minWidth: box.maxWidth), child: table),
-          ),
-        ),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final region = ref.watch(regionProvider).config;
+    final (weekday, weekend) = ref.watch(weekSplitProvider);
+    final (a, b) = (_cells(region, weekday), _cells(region, weekend));
+    return PortalPanel(
+      title: 'Weekdays and weekends',
+      note: 'For the chosen dates and times.',
+      padding: const EdgeInsets.only(top: Gap.x1),
+      child: PortalTable(
+        name: 'week',
+        columns: const [
+          PortalColumn('', numeric: false, width: 104),
+          PortalColumn('Mon to Fri', width: 72),
+          PortalColumn('Sat and Sun', width: 72),
+        ],
+        rows: [for (var i = 0; i < _measures.length; i++) PortalTableRow(cells: [_measures[i], a[i], b[i]])],
+      ),
+    );
+  }
 }
 
-class _AreaTable extends ConsumerStatefulWidget {
+/// The busiest areas' days next to each other.
+class _HoursByArea extends ConsumerWidget {
+  const _HoursByArea();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final region = ref.watch(regionProvider).config;
+    final hours = ref.watch(areaHoursProvider);
+    final top = ref.watch(smallestAreasProvider).where((a) => a.hasData).take(8).toList();
+    if (top.isEmpty) return const SizedBox.shrink();
+    return PortalPanel(
+      title: 'Busiest ${region.smallest.many} through the day',
+      note: 'Trips by hour on the chosen dates. Each line has its own scale, to compare the shape of the day.',
+      child: LayoutBuilder(builder: (context, box) {
+        final fit = (box.maxWidth / MediaQuery.textScalerOf(context).scale(200)).floor();
+        final columns = fit >= 8 ? 8 : fit >= 4 ? 4 : fit.clamp(1, 2);
+        final width = (box.maxWidth - Gap.x3 * (columns - 1)) / columns;
+        return Wrap(spacing: Gap.x3, runSpacing: Gap.x3, children: [
+          for (final a in top)
+            SizedBox(
+              width: width,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text(a.area.name, style: theme.textTheme.titleSmall)),
+                  Text(region.count(a.trips), style: theme.textTheme.bodySmall),
+                ]),
+                const SizedBox(height: Gap.x1),
+                CurveChart(
+                  values: hours[a.area]!,
+                  labels: const [],
+                  axis: false,
+                  height: 48,
+                  describe: (h) => (
+                    '${hourLabel(h)} to ${hourLabel(h + 1)}',
+                    hours[a.area]![h] == 0 ? 'under 5 trips' : '${region.count(hours[a.area]![h])} trips',
+                  ),
+                  meaning: 'Trips by hour in ${a.area.name}. Busiest at ${peakLabel(a.peakHour)}.',
+                ),
+              ]),
+            ),
+        ]);
+      }),
+    );
+  }
+
+  static String peakLabel(int? hour) => hour == null ? 'no clear hour' : hourLabel(hour);
+}
+
+class _MonthlyTrend extends ConsumerWidget {
+  const _MonthlyTrend();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final region = ref.watch(regionProvider).config;
+    final month = DateFormat('MMM y');
+    Widget panel(Widget child) =>
+        PortalPanel(title: 'Monthly trend', note: 'The last 12 months, whatever the filters.', child: child);
+
+    return switch (ref.watch(monthlyTrendProvider)) {
+      AsyncData(:final value) when value.months.isEmpty =>
+        panel(Text('No month has 5 or more trips yet.', style: theme.textTheme.bodyMedium)),
+      AsyncData(:final value) => PortalRow(from: 1640, children: [
+          (
+            2,
+            panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              CurveChart(
+                values: [for (final (_, t) in value.months) t.trips],
+                labels: [for (final (m, _) in value.months) DateFormat('MMM').format(m)],
+                height: 232,
+                describe: (i) => (month.format(value.months[i].$1), '${region.count(value.months[i].$2.trips)} trips'),
+                meaning: 'Trips by month, from ${month.format(value.months.first.$1)} '
+                    'to ${month.format(value.months.last.$1)}.',
+              ),
+              if (value.truncated)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.x1),
+                  child: Text(
+                    'There are more trips than can be loaded at once, so the earliest months are incomplete.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+            ])),
+          ),
+          (
+            3,
+            PortalPanel(
+              title: 'By month',
+              padding: const EdgeInsets.only(top: Gap.x1),
+              child: PortalTable(
+                name: 'months',
+                sortBy: 0,
+                columns: [
+                  const PortalColumn('Month', numeric: false, width: 72),
+                  for (final m in _measures) PortalColumn(m),
+                ],
+                rows: [
+                  for (final (m, t) in value.months.reversed)
+                    PortalTableRow(
+                      cells: [month.format(m), ..._cells(region, t)],
+                      values: [m.millisecondsSinceEpoch, ..._values(t)],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      AsyncError() => panel(Row(children: [
+          const Expanded(child: Text('Could not load the last 12 months.')),
+          TextButton(onPressed: () => ref.invalidate(earlierTripsProvider), child: const Text('Try again')),
+        ])),
+      _ => panel(const Align(alignment: Alignment.centerLeft, child: PortalLoader())),
+    };
+  }
+}
+
+class _AreaTable extends ConsumerWidget {
   const _AreaTable();
 
   @override
-  ConsumerState<_AreaTable> createState() => _AreaTableState();
-}
-
-class _AreaTableState extends ConsumerState<_AreaTable> {
-  int _column = 1;
-  bool _ascending = false;
-
-  /// What each column sorts by. Areas without enough trips stay last.
-  static num? _value(AreaTraffic d, int column) {
-    final t = d.totals;
-    return switch (column) {
-      1 => t.hasData ? t.trips : null,
-      2 => t.avgKm,
-      3 => t.avgMinutes,
-      4 => t.speedKmh,
-      5 => t.delay,
-      6 => t.publicShare,
-      _ => t.hasData ? t.co2Kg : null,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final areas = [...ref.watch(smallestAreasProvider)]..sort((a, b) {
-        if (_column == 0) return (_ascending ? 1 : -1) * a.area.name.compareTo(b.area.name);
-        final (x, y) = (_value(a, _column), _value(b, _column));
-        if (x == null || y == null) return x == y ? 0 : (x == null ? 1 : -1);
-        return (_ascending ? 1 : -1) * x.compareTo(y);
-      });
-    void sort(int column, bool ascending) => setState(() {
-          _column = column;
-          _ascending = ascending;
-        });
-
-    return _WideTable(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final region = ref.watch(regionProvider).config;
+    return PortalTable(
       name: 'areas',
-      table: DataTable(
-        sortColumnIndex: _column,
-        sortAscending: _ascending,
-        columnSpacing: 24,
-        dataRowMinHeight: 40,
-        dataRowMaxHeight: double.infinity,
-        headingTextStyle: _heading(context),
-        dataTextStyle: Theme.of(context).textTheme.bodyMedium,
-        columns: [
-          DataColumn(label: Text(ref.watch(regionProvider).config.smallest.title), onSort: sort),
-          for (final c in _columns) DataColumn(label: Text(c), numeric: true, onSort: sort),
-        ],
-        rows: [
-          for (final a in areas)
-            DataRow(cells: [
-              DataCell(Text(a.area.name)),
-              for (final v in _cells(ref.watch(regionProvider).config, a.totals)) DataCell(Text(v)),
-            ]),
-        ],
-      ),
+      sortBy: 1,
+      search: 'Find a ${region.smallest.one}',
+      columns: [
+        PortalColumn(region.smallest.title, numeric: false, width: 152),
+        for (final m in _measures) PortalColumn(m),
+      ],
+      rows: [
+        for (final a in ref.watch(smallestAreasProvider))
+          PortalTableRow(
+            lead: StatusDot(PortalColors.congestion(a.level)),
+            cells: [a.area.name, ..._cells(region, a.totals)],
+            values: [a.area.name, ..._values(a.totals)],
+          ),
+      ],
     );
   }
 }
