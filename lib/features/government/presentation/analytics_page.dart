@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/india_time.dart';
 import '../../trips/presentation/mode_visuals.dart';
 import '../domain/district_traffic.dart';
 import '../domain/mobility_analytics.dart';
@@ -131,14 +134,15 @@ class _ExportBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(portalHourProvider);
-    final months = ref.watch(monthlyTrendProvider).value?.months ?? const [];
     final districts = ref.watch(districtTrafficProvider);
     final filter = describeFilter(ref.watch(trafficFilterProvider), now);
-    final tables = {
+    // An export waits for the monthly trend instead of leaving it out.
+    Future<List<(DateTime, TravelTotals)>> months() async => (await ref.read(monthlyTrendProvider.future)).months;
+    final tables = <String, FutureOr<ReportTable> Function()>{
       'Districts': () => ReportTables.districts(districts),
       'Hours of the day': () => ReportTables.hours(summary),
       'Days': () => ReportTables.days(summary),
-      'Months': () => ReportTables.months(months),
+      'Months': () async => ReportTables.months(await months()),
       'Mode split': () => ReportTables.modes(summary),
       'Origin and destination': () => ReportTables.flows(summary),
     };
@@ -152,7 +156,7 @@ class _ExportBar extends ConsumerWidget {
           menuChildren: [
             for (final MapEntry(key: label, value: build) in tables.entries)
               MenuItemButton(
-                onPressed: () => _run(context, () => ReportExport.csv(build(), now)),
+                onPressed: () => _run(context, () async => ReportExport.csv(await build(), now)),
                 child: Text(label),
               ),
           ],
@@ -165,16 +169,16 @@ class _ExportBar extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () => _run(
             context,
-            () => ReportExport.pdf(ReportData(
+            () async => ReportExport.pdf(ReportData(
               filter: '${filter[0].toUpperCase()}${filter.substring(1)}',
-              createdAt: DateTime.now(),
+              createdAt: IndiaTime.now(),
               totals: totals,
               summary: summary,
               weekday: ref.read(weekSplitProvider).$1,
               weekend: ref.read(weekSplitProvider).$2,
               districts: districts,
-              months: months,
               sample: ref.read(adminDemoModeProvider),
+              months: await months(),
             )),
           ),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
