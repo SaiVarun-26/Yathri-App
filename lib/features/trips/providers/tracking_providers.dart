@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../auth/providers/auth_providers.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../services/tracking_service.dart';
 import '../services/tracking_task_handler.dart';
@@ -92,6 +93,8 @@ class TrackingNotifier extends Notifier<TrackingState> {
   /// Uses a prompt-free permission check so the user is never nagged.
   Future<void> refreshFromService() async {
     try {
+      // Nothing starts before someone has signed in or carried on as a guest.
+      if ((await ref.read(accountProvider.future)).account == null) return;
       final service = ref.read(trackingServiceProvider);
       final settings = await ref.read(settingsProvider.future);
       var running = await service.isRunning;
@@ -156,6 +159,13 @@ class TrackingNotifier extends Notifier<TrackingState> {
     state = state.copyWith(serviceRunning: ok);
     if (ok) await ref.read(settingsProvider.notifier).setTracking(true);
     return perm;
+  }
+
+  /// Stops detection while nobody is signed in. The choice is remembered, so it
+  /// carries on by itself after the next sign-in.
+  Future<void> suspend() async {
+    await ref.read(trackingServiceProvider).stop();
+    state = state.copyWith(serviceRunning: false, phase: TrackingPhase.waiting, clearLive: true);
   }
 
   Future<void> disable() async {

@@ -8,7 +8,7 @@ import '../../trips/providers/trip_providers.dart';
 
 /// Startup pipeline (Firebase is initialised in `main()` before this runs):
 ///
-///   anonymous sign-in → settings → trip store (+ import of trips detected
+///   session → settings → trip store (+ import of trips detected
 ///   while the app was closed) → tracking service (permissions are checked
 ///   silently here; prompts happen during onboarding or from the status card).
 ///

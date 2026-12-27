@@ -6,8 +6,8 @@ import '../data/offers_repository.dart';
 import '../domain/rewards.dart';
 
 /// Offers from real partners. Empty until one is published, or when offline
-/// on first launch.
-final partnerOffersProvider = StreamProvider<List<PartnerOffer>>((ref) {
+/// on first launch. Listened to only while the Rewards page is in use.
+final partnerOffersProvider = StreamProvider.autoDispose<List<PartnerOffer>>((ref) {
   // The database only answers signed-in users.
   final session = ref.watch(authSessionProvider).value;
   if (session == null || !session.cloud) return Stream.value(const <PartnerOffer>[]);

@@ -13,6 +13,20 @@ abstract interface class GovTripUploader {
   Future<void> upload(RegionConfig region, AnonymousTripSummary summary);
 }
 
+/// Opens the connection for each upload, so that nothing is set up for people
+/// who do not share.
+class LinkedGovTripUploader implements GovTripUploader {
+  LinkedGovTripUploader(this._open);
+  final Future<FirebaseDatabase?> Function() _open;
+
+  @override
+  Future<void> upload(RegionConfig region, AnonymousTripSummary summary) async {
+    final db = await _open();
+    if (db == null) throw StateError('No connection for anonymous summaries');
+    await FirebaseGovTripUploader(db).upload(region, summary);
+  }
+}
+
 /// Writes to `regions/{client}/trips/{random id}`.
 class FirebaseGovTripUploader implements GovTripUploader {
   FirebaseGovTripUploader(this._db);

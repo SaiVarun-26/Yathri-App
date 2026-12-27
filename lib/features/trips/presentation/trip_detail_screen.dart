@@ -1,224 +1,259 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/soft_card.dart';
-import '../../milestones/domain/milestone_card.dart';
-import '../../milestones/presentation/milestone_card_view.dart';
+import '../../../core/widgets/panel.dart';
+import '../../../core/widgets/sheet.dart';
 import '../../fuel/domain/fuel_profile.dart';
 import '../../fuel/providers/fuel_providers.dart';
-import '../../places/presentation/place_rename_dialog.dart';
+import '../../milestones/domain/milestone_card.dart';
+import '../../milestones/presentation/milestone_card_view.dart';
+import '../../places/presentation/place_name_sheet.dart';
 import '../../places/providers/places_providers.dart';
 import '../../rewards/domain/rewards.dart';
 import '../domain/transport_mode.dart';
 import '../domain/trip.dart';
 import '../domain/trip_segments.dart';
-import '../domain/zone.dart';
 import '../providers/trip_providers.dart';
 import 'mode_visuals.dart';
+import 'widgets/mode_sheet.dart';
 import 'widgets/route_map.dart';
+import 'widgets/trip_row.dart';
 
+/// One trip: its route on a map that can be moved, with the facts on a sheet
+/// over it. On a wide screen the two sit side by side.
 class TripDetailScreen extends ConsumerWidget {
   const TripDetailScreen({super.key, required this.tripId});
   final String tripId;
+
+  static const _rest = 0.56;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final trip = ref.watch(tripByIdProvider(tripId));
     if (trip == null) {
-      return Scaffold(appBar: AppBar(), body: const Center(child: Text('This trip is no longer available.')));
+      return Scaffold(
+        appBar: AppBar(),
+        body: const EmptyState(
+          icon: Icons.route_rounded,
+          title: 'Trip not found',
+          message: 'It may have been deleted.',
+        ),
+      );
     }
-    final theme = Theme.of(context);
-    final route = trip.route.map((p) => LatLng(p.lat, p.lng)).toList();
-    final segments = TripSegments.of(trip);
-    final profile = ref.watch(fuelProfileValueProvider);
-    final cost = FuelCalculator.tripCost(trip, profile);
-    final points = RewardsEngine.pointsForTrip(trip);
-    final screen = MediaQuery.sizeOf(context);
-    // Centre the page on tablets; leave room for it in landscape.
-    final side = math.max(20.0, (screen.width - 720) / 2);
+
+    final view = MediaQuery.sizeOf(context);
+    final safe = MediaQuery.paddingOf(context);
+    final wide = view.width >= 840;
+    final back = Positioned(
+      left: Gaps.l,
+      top: safe.top + Gaps.s,
+      child: MapButton(
+        icon: Icons.arrow_back_rounded,
+        tooltip: 'Back',
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+    );
+
+    if (wide) {
+      return Scaffold(
+        body: Row(children: [
+          SizedBox(
+            width: 420,
+            child: Material(
+              color: AppColors.surface,
+              child: SafeArea(
+                right: false,
+                child: ListView(padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.xl, Gaps.page, Gaps.xxl), children: [
+                  _TripFacts(trip: trip),
+                ]),
+              ),
+            ),
+          ),
+          Expanded(child: Stack(children: [_TripMap(trip: trip), back])),
+        ]),
+      );
+    }
 
     return Scaffold(
-      body: CustomScrollView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        slivers: [
-          SliverAppBar(
-            expandedHeight: math.min(320, screen.height * 0.45),
-            pinned: true,
-            backgroundColor: AppColors.ivory,
-            leading: Padding(
-              padding: const EdgeInsets.all(8),
-              child: CircleAvatar(
-                backgroundColor: AppColors.naturalWhite,
-                child: IconButton(
-                  tooltip: 'Back',
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ),
+      backgroundColor: AppColors.surface,
+      body: Stack(children: [
+        // Reaches a little under the sheet's round corners.
+        Positioned.fill(
+          child: _TripMap(
+            trip: trip,
+            padding: EdgeInsets.fromLTRB(40, safe.top + 64, 40, view.height * _rest + 16),
+          ),
+        ),
+        back,
+        DraggableScrollableSheet(
+          initialChildSize: _rest,
+          minChildSize: 0.28,
+          maxChildSize: 1 - (safe.top + 64) / view.height,
+          snap: true,
+          snapSizes: const [_rest],
+          builder: (context, scroll) => Material(
+            color: AppColors.surface,
+            shape: const RoundedRectangleBorder(
+              side: BorderSide(color: AppColors.line),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
             ),
-            flexibleSpace: FlexibleSpaceBar(
-              background: route.length >= 2
-                  ? RouteMap(route: route, interactive: false)
-                  : Container(
-                      color: AppColors.forestSoft,
-                      alignment: Alignment.center,
-                      child: Text('Route not stored on this device',
-                          style: theme.textTheme.bodySmall)),
+            clipBehavior: Clip.antiAlias,
+            child: ListView(
+              controller: scroll,
+              padding: EdgeInsets.fromLTRB(Gaps.page, 0, Gaps.page, safe.bottom + Gaps.xl),
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.symmetric(vertical: Gaps.m),
+                    decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(2)),
+                  ),
+                ),
+                ReadableWidth(child: _TripFacts(trip: trip)),
+              ],
             ),
           ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(side, 8, side, 40),
-            sliver: SliverList.list(children: [
-              const SizedBox(height: 12),
-              Row(children: [
-                Hero(tag: 'mode-${trip.id}', child: ModeBadge(trip.mode, size: 56)),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(trip.modeText, style: theme.textTheme.headlineMedium),
-                    Text(
-                      '${Fmt.dayHeading(trip.startTime, DateTime.now())}, ${Fmt.time(trip.startTime)}',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (trip.userCorrectedMode || trip.modeIsUncertain)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: trip.userCorrectedMode
-                            ? const Pill('Confirmed by you')
-                            : const Pill('Not sure', color: AppColors.terracottaText, background: AppColors.terracottaSoft),
-                      ),
-                  ]),
-                ),
-              ]),
-              const SizedBox(height: 20),
-              SoftCard(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-                child: Column(children: [
-                  _PlaceRow(label: 'From', zone: trip.originZone),
-                  const Divider(height: 1),
-                  _PlaceRow(label: 'To', zone: trip.destinationZone),
-                ]),
-              ),
-              const SizedBox(height: 16),
-              SoftCard(
-                child: Column(children: [
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: StatTile(value: Fmt.km(trip.distanceKm), label: 'Distance')),
-                    Expanded(child: StatTile(value: Fmt.duration(trip.duration), label: 'Duration')),
-                    Expanded(
-                        child: StatTile(
-                            value: trip.mode == TransportMode.unknown ? '–' : cost < 1 ? 'Free' : Fmt.rupees(cost),
-                            label: 'Cost estimate',
-                            accent: AppColors.terracotta)),
-                  ]),
-                  const Divider(height: 32),
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(child: StatTile(value: Fmt.kmh(trip.avgSpeedKmh), label: 'Average speed')),
-                    Expanded(child: StatTile(value: Fmt.kmh(trip.maxSpeedKmh), label: 'Max speed')),
-                    // Only trips cleaner than a car save anything.
-                    Expanded(
-                        child: points == 0
-                            ? const SizedBox.shrink()
-                            : StatTile(
-                                value: '${(trip.co2SavedGrams / 1000).toStringAsFixed(1)} kg', label: 'CO₂ saved')),
-                  ]),
-                  if (points > 0) ...[
-                    const Divider(height: 32),
-                    Row(children: [
-                      Expanded(child: StatTile(value: '$points', label: 'Eco points', accent: AppColors.goldText)),
-                      const Expanded(flex: 2, child: Text('For polluting less than a car would have.')),
-                    ]),
-                  ],
-                ]),
-              ),
-              SectionHeader(trip.modeIsUncertain ? 'How did you travel?' : 'Not quite right?'),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  trip.modeIsUncertain
-                      ? 'FlowAtlas is not certain. Tap the right one and it will remember for next time.'
-                      : 'Tap the right one. FlowAtlas learns from your corrections.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-              _ModePicker(trip: trip),
-              const SectionHeader('Timeline'),
-              SoftCard(
-                child: Column(children: [
-                  for (var i = 0; i < segments.length; i++)
-                    _TimelineRow(segment: segments[i], trip: trip, last: i == segments.length - 1),
-                ]),
-              ),
-              const SectionHeader('Trip summary card'),
-              MilestoneCardView(card: MilestoneGenerator.forTrip(trip, profile)),
-              const SizedBox(height: 28),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                onPressed: () => _confirmDelete(context, ref, trip),
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: const Text('Delete this trip'),
-              ),
-            ]),
-          ),
-        ],
-      ),
+        ),
+      ]),
     );
-  }
-
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref, Trip trip) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete trip?'),
-        content: const Text('It will be removed from this device and your account backup.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (ok == true && context.mounted) {
-      await ref.read(tripsProvider.notifier).delete(trip);
-      if (context.mounted) Navigator.of(context).pop();
-    }
   }
 }
 
-class _ModePicker extends ConsumerWidget {
-  const _ModePicker({required this.trip});
+class _TripMap extends StatefulWidget {
+  const _TripMap({required this.trip, this.padding = const EdgeInsets.all(48)});
+  final Trip trip;
+  final EdgeInsets padding;
+
+  @override
+  State<_TripMap> createState() => _TripMapState();
+}
+
+class _TripMapState extends State<_TripMap> {
+  // Kept, so correcting the trip does not draw the route again.
+  late final _route = [for (final p in widget.trip.route) LatLng(p.lat, p.lng)];
+
+  @override
+  Widget build(BuildContext context) {
+    if (_route.length >= 2) return RouteMap(route: _route, padding: widget.padding);
+    return ColoredBox(
+      color: AppColors.well,
+      child: Padding(
+        padding: widget.padding,
+        child: Center(
+          child: Text(
+            'The route of this trip is not on this phone. Routes are never backed up.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TripFacts extends ConsumerWidget {
+  const _TripFacts({required this.trip});
   final Trip trip;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final modes = TransportMode.values.where((m) => m != TransportMode.unknown);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final m in modes)
-          ChoiceChip(
-            avatar: Icon(m.icon, size: 18, color: m == trip.mode ? AppColors.naturalWhite : m.color),
-            label: Text(m.label),
-            selected: m == trip.mode,
-            showCheckmark: false,
-            selectedColor: AppColors.forest,
-            backgroundColor: AppColors.naturalWhite,
-            side: const BorderSide(color: AppColors.line),
-            labelStyle: TextStyle(color: m == trip.mode ? AppColors.naturalWhite : AppColors.ink),
-            onSelected: (_) {
-              HapticFeedback.selectionClick();
-              ref.read(tripsProvider.notifier).correctMode(trip, m);
-            },
-          ),
-      ],
+    final text = Theme.of(context).textTheme;
+    final namer = ref.watch(placeNamerProvider);
+    final profile = ref.watch(fuelProfileValueProvider);
+    final cost = FuelCalculator.tripCost(trip, profile);
+    final points = RewardsEngine.pointsForTrip(trip);
+    final segments = TripSegments.of(trip);
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Semantics(header: true, child: Text(tripTitle(trip, namer), style: text.headlineSmall)),
+      const SizedBox(height: Gaps.xs),
+      Text(
+        '${Fmt.dayHeading(trip.startTime, DateTime.now())}, ${Fmt.time(trip.startTime)} – ${Fmt.time(trip.endTime)}',
+        style: text.bodyMedium?.copyWith(color: AppColors.muted, fontFeatures: AppTheme.figures),
+      ),
+      const SizedBox(height: Gaps.xl),
+      FigureGrid(columns: 3, figures: [
+        (Fmt.km(trip.distanceKm), 'Distance'),
+        (Fmt.duration(trip.duration), 'Duration'),
+        (trip.mode == TransportMode.unknown ? '–' : cost < 1 ? 'Free' : Fmt.rupees(cost), 'Estimated cost'),
+      ]),
+      const SizedBox(height: Gaps.xl),
+      PanelList(inset: PanelRow.iconInset, children: [
+        PanelRow(
+          icon: trip.mode.icon,
+          title: trip.modeText,
+          subtitle: trip.modeIsUncertain
+              ? 'FlowAtlas is not sure. Tap to choose.'
+              : trip.userCorrectedMode
+                  ? 'Confirmed by you'
+                  : 'Tap if this is wrong',
+          trailing: trip.modeIsUncertain ? const Tag.warning('Check') : null,
+          chevron: !trip.modeIsUncertain,
+          onTap: () => showModeSheet(context, ref, trip),
+        ),
+        PanelRow(
+          icon: Icons.trip_origin_rounded,
+          title: namer.name(trip.originZone),
+          subtitle: 'From',
+          trailing: const Icon(Icons.edit_outlined, size: 18, color: AppColors.faint),
+          onTap: () => showPlaceNameSheet(context, ref, trip.originZone),
+        ),
+        PanelRow(
+          icon: Icons.place_outlined,
+          title: namer.name(trip.destinationZone),
+          subtitle: 'To',
+          trailing: const Icon(Icons.edit_outlined, size: 18, color: AppColors.faint),
+          onTap: () => showPlaceNameSheet(context, ref, trip.destinationZone),
+        ),
+      ]),
+      const SectionHeader('Details'),
+      PanelList(children: [
+        PanelRow(title: 'Average speed', value: Fmt.kmh(trip.avgSpeedKmh)),
+        PanelRow(title: 'Top speed', value: Fmt.kmh(trip.maxSpeedKmh)),
+        // Only trips cleaner than a car save anything.
+        if (points > 0) ...[
+          PanelRow(title: 'CO₂ saved', value: '${(trip.co2SavedGrams / 1000).toStringAsFixed(1)} kg'),
+          PanelRow(title: 'Eco points', subtitle: 'For polluting less than a car would have', value: '$points'),
+        ],
+        PanelRow(
+          title: 'Shared',
+          value: trip.sharedWithGovernment ? 'Anonymous summary' : 'No, only on this phone',
+        ),
+      ]),
+      const SectionHeader('Timeline'),
+      for (var i = 0; i < segments.length; i++)
+        _TimelineRow(segment: segments[i], trip: trip, last: i == segments.length - 1),
+      const SectionHeader('Summary card'),
+      MilestoneCardView(card: MilestoneGenerator.forTrip(trip, profile), route: trip.route),
+      const SizedBox(height: Gaps.xl),
+      TextButton.icon(
+        style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+        onPressed: () => _delete(context, ref),
+        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+        label: const Text('Delete this trip'),
+      ),
+    ]);
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final trips = ref.read(tripsProvider.notifier);
+    final navigator = Navigator.of(context);
+    final sure = await confirmSheet(
+      context,
+      title: 'Delete this trip?',
+      message: 'It is removed from this phone and from your backup. This cannot be undone.',
+      action: 'Delete trip',
+      serious: true,
     );
+    if (!sure) return;
+    navigator.pop();
+    await trips.delete(trip);
   }
 }
 
@@ -230,63 +265,44 @@ class _TimelineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = segment.isStop ? AppColors.gold : trip.mode.color;
+    final text = Theme.of(context).textTheme;
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
-          width: 28,
+          width: 24,
           child: Column(children: [
             Container(
-              width: 14,
-              height: 14,
-              margin: const EdgeInsets.only(top: 4),
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              width: 10,
+              height: 10,
+              margin: const EdgeInsets.only(top: 5, bottom: 3),
+              decoration: BoxDecoration(
+                color: segment.isStop ? AppColors.surface : AppColors.accent,
+                shape: BoxShape.circle,
+                border: Border.all(color: segment.isStop ? AppColors.faint : AppColors.accent, width: 2),
+              ),
             ),
-            if (!last) Expanded(child: Container(width: 2, color: AppColors.line)),
+            if (!last) const Expanded(child: SizedBox(width: 2, child: ColoredBox(color: AppColors.line))),
           ]),
         ),
+        const SizedBox(width: Gaps.s),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.only(bottom: last ? 0 : 18),
+            padding: EdgeInsets.only(bottom: last ? 0 : Gaps.l),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(
                 segment.isStop
-                    ? 'Stopped · ${Fmt.duration(segment.duration)}'
-                    : '${trip.mode.label} · ${Fmt.km(segment.distanceMeters / 1000)}',
-                style: theme.textTheme.titleMedium,
+                    ? 'Stopped for ${Fmt.duration(segment.duration)}'
+                    : '${trip.mode.label}, ${Fmt.km(segment.distanceMeters / 1000)}',
+                style: text.titleSmall,
               ),
-              Text('${Fmt.time(segment.start)} – ${Fmt.time(segment.end)}', style: theme.textTheme.bodySmall),
+              Text(
+                '${Fmt.time(segment.start)} – ${Fmt.time(segment.end)}',
+                style: text.bodySmall?.copyWith(fontFeatures: AppTheme.figures),
+              ),
             ]),
           ),
         ),
       ]),
-    );
-  }
-}
-
-class _PlaceRow extends ConsumerWidget {
-  const _PlaceRow({required this.label, required this.zone});
-  final String label;
-  final Zone zone;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final namer = ref.watch(placeNamerProvider);
-    return InkWell(
-      onTap: () => showPlaceRenameDialog(context, ref, zone),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(children: [
-          SizedBox(
-            width: MediaQuery.textScalerOf(context).scale(48),
-            child: Text(label, style: theme.textTheme.bodySmall),
-          ),
-          Expanded(child: Text(namer.name(zone), style: theme.textTheme.titleMedium)),
-          const Icon(Icons.edit_outlined, size: 18, color: AppColors.inkMuted),
-        ]),
-      ),
     );
   }
 }

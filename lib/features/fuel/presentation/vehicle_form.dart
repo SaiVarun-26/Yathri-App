@@ -88,99 +88,48 @@ class _VehicleFormState extends State<VehicleForm> {
     _emit();
   }
 
-  Widget _field(
-    TextEditingController c,
-    String label, {
-    String? helper,
-    bool integer = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: TextField(
-      controller: c,
-      onChanged: (_) => _emit(),
-      keyboardType: TextInputType.numberWithOptions(decimal: !integer),
-      decoration: InputDecoration(labelText: label, helperText: helper),
-    ),
-  );
+  Widget _field(TextEditingController c, String label, {String? helper, bool integer = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: Gaps.m),
+        child: TextField(
+          controller: c,
+          onChanged: (_) => _emit(),
+          keyboardType: TextInputType.numberWithOptions(decimal: !integer),
+          decoration: InputDecoration(labelText: label, helperText: helper),
+        ),
+      );
+
+  Widget _choices<T>(List<T> values, T selected, String Function(T) label, ValueChanged<T> onSelected) => Wrap(
+        spacing: Gaps.s,
+        runSpacing: Gaps.s,
+        children: [
+          for (final v in values)
+            ChoiceChip(label: Text(label(v)), selected: v == selected, onSelected: (_) => onSelected(v)),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          'What do you drive or ride?',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final v in VehicleType.values)
-              ChoiceChip(
-                label: Text(v.label),
-                selected: v == _type,
-                showCheckmark: false,
-                selectedColor: AppColors.forest,
-                backgroundColor: AppColors.naturalWhite,
-                side: const BorderSide(color: AppColors.line),
-                labelStyle: TextStyle(
-                  color: v == _type ? AppColors.naturalWhite : AppColors.ink,
-                ),
-                onSelected: (_) {
-                  setState(() => _type = v);
-                  _emit();
-                },
-              ),
-          ],
-        ),
-        if (_type != VehicleType.none) ...[
-          const SizedBox(height: 18),
-          Text(
-            'What does it run on?',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final f in FuelType.values)
-                ChoiceChip(
-                  label: Text(f.label),
-                  selected: f == _fuel,
-                  showCheckmark: false,
-                  selectedColor: AppColors.forest,
-                  backgroundColor: AppColors.naturalWhite,
-                  side: const BorderSide(color: AppColors.line),
-                  labelStyle: TextStyle(
-                    color: f == _fuel ? AppColors.naturalWhite : AppColors.ink,
-                  ),
-                  onSelected: (_) => _selectFuel(f),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 18),
-        if (_type.hasBike)
-          _field(_bike, 'Bike or scooter mileage (${_fuel.mileageUnit})'),
+    final text = Theme.of(context).textTheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('What do you drive or ride?', style: text.titleMedium),
+      const SizedBox(height: Gaps.m),
+      _choices(VehicleType.values, _type, (v) => v.label, (v) {
+        setState(() => _type = v);
+        _emit();
+      }),
+      const SizedBox(height: Gaps.xl),
+      if (_type == VehicleType.none)
+        Text('No problem. Bus, auto and taxi fares are still estimated for you.', style: text.bodySmall)
+      else ...[
+        Text('What does it run on?', style: text.titleMedium),
+        const SizedBox(height: Gaps.m),
+        _choices(FuelType.values, _fuel, (f) => f.label, _selectFuel),
+        const SizedBox(height: Gaps.xl),
+        if (_type.hasBike) _field(_bike, 'Bike or scooter mileage (${_fuel.mileageUnit})'),
         if (_type.hasCar) _field(_car, 'Car mileage (${_fuel.mileageUnit})'),
-        if (_type != VehicleType.none)
-          _field(
-            _price,
-            '${_fuel == FuelType.electric ? 'Electricity' : _fuel.label} price today (${_fuel.priceLabel})',
-            helper: 'You can change this any time.',
-          ),
-        if (widget.showService && _type != VehicleType.none)
-          _field(_service, 'Service every (km, 0 for none)', integer: true),
-        if (_type == VehicleType.none)
-          Text(
-            'No problem. Bus, auto and taxi fares are still estimated for you.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+        _field(_price, '${_fuel == FuelType.electric ? 'Electricity' : _fuel.label} price today (${_fuel.priceLabel})'),
+        if (widget.showService) _field(_service, 'Service every (km, 0 for none)', integer: true),
       ],
-    );
+    ]);
   }
 }

@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" alt="FlowAtlas logo" width="80">
+
 # FlowAtlas
 
 **A travel diary that fills itself in, and anonymous travel data for the people who plan our roads.**
@@ -5,6 +7,9 @@
 Live portal: **https://flowatlas-live.vercel.app** (officers' sign-in)
 
 Built by Team TechTactix for Smart India Hackathon 2025, problem statement SIH25082.
+
+![The portal's home page, a map of Tamil Nadu with the busiest areas in colour and the day's figures beside it](docs/images/portal-tamil-nadu.jpg)
+<sub>The Government portal showing Tamil Nadu. All the pictures on this page use sample data.</sub>
 
 ## Why we built it
 
@@ -25,11 +30,17 @@ There are two parts, built from the same code.
 
 ### The app
 
+![Three app screens: the home page with today's distance, a trip being recorded on a map, and the finished trip](docs/images/app-trip.jpg)
+
 Once trip detection is on, there is nothing to start or stop. The app sees that you have set off, records the trip and closes it when you have stayed put for a few minutes. It then suggests the mode: walking, running, cycle, bike or scooter, car, auto, taxi, bus, metro or train. When it isn't sure, it says so ("Probably Bus"), and a correction from you helps it with similar trips later.
 
-The rest is there to make the app worth keeping: a searchable diary, fuel and fare costs, weekly and monthly insights, a report you can share as a picture, a reminder about your usual commute, and points for greener travel.
+![Three app screens: the travel diary, monthly insights and rewards](docs/images/app-diary-insights-rewards.jpg)
+
+The rest is there to make the app worth keeping: a searchable diary, fuel and fare costs, weekly and monthly insights, a report you can share as a picture, a reminder about your usual commute, and points for greener travel. You can sign in with Google to get your diary back on a new phone, or use it without an account. More in [the citizen app](docs/citizen-app.md).
 
 ### The portal
+
+![A single district opened on the map, with a slider for the hour of the day](docs/images/portal-district.jpg)
 
 - A map of where trips start and end. Click a district to go down to 1 km squares, and drag the slider to see the day hour by hour
 - Congestion, average speed, peak hours and the share of each mode, compared with earlier days
@@ -37,9 +48,9 @@ The rest is there to make the app worth keeping: a searchable diary, fuel and fa
 - Notices, such as a road closure, that reach people in the region
 - Export to CSV and PDF
 
-One portal serves every government. The officer's account decides which region opens, and the database refuses to hand over any other. Tamil Nadu and Sri Lanka are set up today, and [adding a region](https://github.com/SaiVarun-26/Yathri-App/blob/f83f543/README.md#adding-a-government-region) takes a map file and a short config.
+One portal serves every government. The officer's account decides which region opens, and the database refuses to hand over any other. Tamil Nadu and Sri Lanka are set up today, and [adding a region](docs/regions.md#adding-a-government-region) takes a map file and a short config.
 
-Officers can switch between **Live Data**, sent by phones, and **Sample Data**, which we generated for demonstrations. The two are never mixed.
+Officers can switch between **Live Data**, sent by phones, and **Sample Data**, which we generated for demonstrations. The two are never mixed. More in [the Government portal](docs/portal.md).
 
 ## How a trip gets to the map
 
@@ -69,10 +80,12 @@ This is the rule the whole project is built around: **the government never learn
 
 - Sharing is **off** until you turn it on, and you can turn it off again at any time
 - The Privacy page lists what was shared from your phone and when. You can download or delete your data there
-- A private copy of your trips, without their routes, is kept under a random account number. Officers cannot read it
+- If you sign in with Google, your name, email and a backup of your trips without their routes are kept in your own account. Officers cannot read any of it
 - The portal's figures, charts and maps leave out any group of fewer than five trips. The one exception is a "latest trip" panel, there to check that phones are getting through. It shows the same few fields and keeps no history
 
-The full list, along with what we cannot protect against yet, is in the [privacy model](https://github.com/SaiVarun-26/Yathri-App/blob/f83f543/README.md#-privacy-model).
+<img src="docs/images/app-privacy.jpg" alt="The consent page shown when the app is first opened, and the Privacy page" width="480">
+
+The full list, along with what we cannot protect against yet, is in [privacy and security](docs/privacy-and-security.md).
 
 ## How it guesses the mode of travel
 
@@ -90,7 +103,7 @@ These are rules we wrote and tuned by hand. There is no trained AI model in it, 
 | Trip detection | geolocator, flutter_foreground_task |
 | Hosting | Vercel |
 
-The code is grouped by feature under `lib/features`, with shared parts in `lib/core`. The app starts from `lib/main.dart` and the portal from `lib/admin_main.dart`. See the [architecture](https://github.com/SaiVarun-26/Yathri-App/blob/f83f543/README.md#-architecture).
+The code is grouped by feature under `lib/features`, with shared parts in `lib/core`. The app starts from `lib/main.dart` and the portal from `lib/admin_main.dart`. See [how the code is organised](docs/architecture.md).
 
 ## Run it yourself
 
@@ -105,7 +118,7 @@ flutter run                                      # the citizen app
 flutter run -d chrome -t lib/admin_main.dart     # the portal
 ```
 
-The portal opens on a sign-in page and needs an officer's account, which only the project's administrator can create. The [setup guide](https://github.com/SaiVarun-26/Yathri-App/blob/f83f543/README.md#-running-the-project) covers that, along with [Firebase](https://github.com/SaiVarun-26/Yathri-App/blob/f83f543/README.md#-firebase-setup), release builds and hosting.
+The portal opens on a sign-in page and needs an officer's account, which only the project's administrator can create. The [setup guide](docs/setup.md) covers that, along with Firebase, Google Sign-In, release builds and hosting.
 
 Before sending a change:
 
@@ -125,6 +138,17 @@ FlowAtlas is a working prototype. The portal is online. The app is not on the Pl
 - Someone who takes the app apart could send made-up trips. Firebase App Check would guard against that and is not set up yet
 
 Next on our list: a small pilot in one area, the phone's motion sensors as a second clue to the mode, maps that work offline, and links with public transport data. Further off: a trained model for the mode, keeping several phones in step, traffic and crowd forecasts, weather, and route suggestions.
+
+## More to read
+
+| Page | What is in it |
+|---|---|
+| [The citizen app](docs/citizen-app.md) | Every feature, and how detection works |
+| [The Government portal](docs/portal.md) | Pages, live and sample data, how congestion is worked out |
+| [Governments and regions](docs/regions.md) | Officer accounts, permissions, adding a region |
+| [Privacy and security](docs/privacy-and-security.md) | What is stored where, and who can read it |
+| [Setup guide](docs/setup.md) | Firebase, building, hosting, tests |
+| [How the code is organised](docs/architecture.md) | Folders, and why some files still say "Yathri" |
 
 ## Credits
 

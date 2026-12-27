@@ -1,7 +1,7 @@
-import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/firebase/anonymous_link.dart';
 import '../../auth/providers/auth_providers.dart';
 import '../../fuel/providers/fuel_providers.dart';
 import '../../places/providers/places_providers.dart';
@@ -23,7 +23,7 @@ final governmentSharingServiceProvider = Provider((ref) {
   final cloud = ref.watch(firebaseAvailableProvider);
   return GovernmentSharingService(
     transparency: ref.watch(transparencyRepositoryProvider),
-    uploader: cloud ? FirebaseGovTripUploader(FirebaseDatabase.instance) : null,
+    uploader: cloud ? LinkedGovTripUploader(AnonymousLink.open) : null,
   );
 });
 
@@ -37,6 +37,36 @@ final privacyDataServiceProvider = Provider((ref) => PrivacyDataService(
       modeFeedback: ref.watch(modeFeedbackStoreProvider),
       discardCurrentTrip: ref.watch(trackingServiceProvider).discardTrip,
     ));
+
+/// Starts the anonymous connection as soon as someone agrees to share, so that
+/// it is there when a trip ends with the app closed. Watched from the app shell.
+final anonymousLinkProvider = FutureProvider<void>((ref) async {
+  final sharing = ref.watch(settingsProvider.select((s) => s.value?.shareAnonymously ?? false));
+  final signedIn = ref.watch(currentAccountProvider.select((a) => a != null));
+  if (sharing && signedIn && ref.watch(firebaseAvailableProvider)) await AnonymousLink.open();
+});
+
+final personalDataProvider = Provider(PersonalData.new);
+
+/// Everything FlowAtlas has learned about the person using this phone.
+class PersonalData {
+  PersonalData(this._ref);
+  final Ref _ref;
+
+  /// Erases all of it, from the backup too, and lets every screen start again
+  /// from nothing. Sharing is switched off.
+  Future<void> eraseAll() async {
+    _ref.read(tripsProvider.notifier).forget([for (final t in _ref.read(tripListProvider)) t.id]);
+    await _ref.read(privacyDataServiceProvider).deleteAll();
+    await _ref.read(settingsProvider.notifier).setSharing(false);
+    _ref
+      ..invalidate(tripsProvider)
+      ..invalidate(transparencyProvider)
+      ..invalidate(placesProvider)
+      ..invalidate(fuelProfileProvider)
+      ..invalidate(goalsProvider);
+  }
+}
 
 /// What is stored on the phone, in plain numbers.
 @immutable
@@ -72,9 +102,18 @@ class PrivacyFactor {
 final privacyFactorsProvider = Provider<List<PrivacyFactor>>((ref) {
   final sharing = ref.watch(settingsProvider).value?.shareAnonymously ?? false;
   final cloud = ref.watch(authSessionProvider).value?.cloud ?? false;
+  final account = ref.watch(currentAccountProvider);
+  final named = account != null && !account.isGuest;
   return [
     const PrivacyFactor('Your routes', 40, 40, 'Exact routes and places never leave your phone.'),
-    const PrivacyFactor('Your identity', 30, 30, 'No name, phone number or email is ever asked for.'),
+    PrivacyFactor(
+      'Your identity',
+      named ? 20 : 30,
+      30,
+      named
+          ? 'Your name and email are in your own account only. They are never sent to the Government.'
+          : 'You are using FlowAtlas without giving a name or email.',
+    ),
     PrivacyFactor(
       'Sharing with Government',
       sharing ? 10 : 20,
@@ -88,7 +127,7 @@ final privacyFactorsProvider = Provider<List<PrivacyFactor>>((ref) {
       cloud ? 5 : 10,
       10,
       cloud
-          ? 'Trip summaries (without routes) are backed up to your private account.'
+          ? 'Trips are backed up to your private account, without their routes.'
           : 'Off. Everything stays on this phone.',
     ),
   ];

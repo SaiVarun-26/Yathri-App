@@ -5,50 +5,61 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/track_point.dart';
 
-/// A tiny drawing of the route's shape. No map tiles, so it is instant,
-/// works offline and is cheap to show in a long list.
-class RoutePreview extends StatelessWidget {
-  const RoutePreview({
+/// The shape of a route as a line. No map tiles, so it is instant, works
+/// offline and costs little in a long list.
+class RouteShape extends StatelessWidget {
+  const RouteShape({
     super.key,
     required this.route,
-    this.width = 64,
-    this.height = 48,
-    this.color = AppColors.forest,
+    this.color = AppColors.accent,
+    this.startColor = AppColors.gold,
+    this.strokeWidth = 2.2,
+    this.padding = 9,
   });
 
   final List<TrackPoint> route;
-  final double width;
-  final double height;
   final Color color;
+  final Color startColor;
+  final double strokeWidth;
+  final double padding;
+
+  static bool canDraw(List<TrackPoint> route) => route.length >= 2;
 
   @override
-  Widget build(BuildContext context) {
-    if (route.length < 2) {
-      return SizedBox(
-        width: width,
-        height: height,
-        child: const Icon(Icons.route_rounded, color: AppColors.line),
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.infinite, painter: _RoutePainter(route, color, startColor, strokeWidth, padding));
+}
+
+/// The route on a small square, for a list of trips.
+class RoutePreview extends StatelessWidget {
+  const RoutePreview({super.key, required this.route, required this.fallback, this.size = 48});
+  final List<TrackPoint> route;
+
+  /// Shown when the route is not on this phone.
+  final IconData fallback;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: AppColors.well, borderRadius: BorderRadius.circular(Gaps.radiusSmall)),
+        child: RouteShape.canDraw(route)
+            ? RouteShape(route: route)
+            : Icon(fallback, size: size * 0.48, color: AppColors.muted),
       );
-    }
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: AppColors.ivory,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: CustomPaint(painter: _RoutePainter(route, color)),
-    );
-  }
 }
 
 class _RoutePainter extends CustomPainter {
-  _RoutePainter(List<TrackPoint> route, this.color) : _points = _thin(route);
+  _RoutePainter(this.route, this.color, this.startColor, this.strokeWidth, this.padding);
 
-  final List<TrackPoint> _points;
+  final List<TrackPoint> route;
   final Color color;
+  final Color startColor;
+  final double strokeWidth;
+  final double padding;
 
-  /// Keeps at most ~60 points; the shape survives, the cost stays tiny.
+  /// At most about 60 points: the shape survives and the cost stays small.
   static List<TrackPoint> _thin(List<TrackPoint> route) {
     if (route.length <= 60) return route;
     final step = route.length / 60;
@@ -57,20 +68,20 @@ class _RoutePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const pad = 8.0;
+    final points = _thin(route);
     var minLat = double.infinity, maxLat = -double.infinity;
     var minLng = double.infinity, maxLng = -double.infinity;
-    for (final p in _points) {
+    for (final p in points) {
       minLat = math.min(minLat, p.lat);
       maxLat = math.max(maxLat, p.lat);
       minLng = math.min(minLng, p.lng);
       maxLng = math.max(maxLng, p.lng);
     }
     // Longitude degrees shrink with latitude; keep the shape undistorted.
-    final lngScale = math.cos(_points.first.lat * math.pi / 180);
+    final lngScale = math.cos(points.first.lat * math.pi / 180);
     final spanX = math.max((maxLng - minLng) * lngScale, 1e-6);
     final spanY = math.max(maxLat - minLat, 1e-6);
-    final scale = math.min((size.width - pad * 2) / spanX, (size.height - pad * 2) / spanY);
+    final scale = math.min((size.width - padding * 2) / spanX, (size.height - padding * 2) / spanY);
     final offsetX = (size.width - spanX * scale) / 2;
     final offsetY = (size.height - spanY * scale) / 2;
 
@@ -79,8 +90,9 @@ class _RoutePainter extends CustomPainter {
           size.height - offsetY - (p.lat - minLat) * scale,
         );
 
-    final path = Path()..moveTo(at(_points.first).dx, at(_points.first).dy);
-    for (final p in _points.skip(1)) {
+    final start = at(points.first);
+    final path = Path()..moveTo(start.dx, start.dy);
+    for (final p in points.skip(1)) {
       final o = at(p);
       path.lineTo(o.dx, o.dy);
     }
@@ -89,14 +101,16 @@ class _RoutePainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
+        ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-    canvas.drawCircle(at(_points.first), 3.2, Paint()..color = AppColors.gold);
-    canvas.drawCircle(at(_points.last), 3.2, Paint()..color = AppColors.terracotta);
+    canvas
+      ..drawCircle(start, strokeWidth * 1.35, Paint()..color = startColor)
+      ..drawCircle(at(points.last), strokeWidth * 1.35, Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_RoutePainter old) => old._points != _points || old.color != color;
+  bool shouldRepaint(_RoutePainter old) =>
+      !identical(old.route, route) || old.color != color || old.strokeWidth != strokeWidth;
 }
