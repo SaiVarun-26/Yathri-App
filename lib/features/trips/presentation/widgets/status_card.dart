@@ -174,7 +174,7 @@ class _TravellingState extends State<_Travelling> {
     final theme = Theme.of(context);
     Widget stat(String v, String l) => Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(right: 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               FitText(v, style: theme.textTheme.titleLarge?.copyWith(color: onDark)),
               Text(l, style: theme.textTheme.bodySmall?.copyWith(color: onDark.withValues(alpha: 0.7))),
