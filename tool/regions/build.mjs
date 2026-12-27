@@ -5,7 +5,7 @@
 //   node build.mjs specs/sri-lanka.json ne_10m_admin_1_states_provinces.geojson ../../assets/regions/sri-lanka.geojson
 //
 // The spec says where the borders come from, which property of the source file
-// holds each level of the geography, and lists the towns. See README.md,
+// holds each level of the geography, and lists the towns. See docs/regions.md,
 // "Adding a government region".
 //
 // Borders shared by two areas are simplified once and used by both, so

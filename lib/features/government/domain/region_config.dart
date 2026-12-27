@@ -50,7 +50,7 @@ class Currency {
 ///
 /// The portal reads the rest of itself from here, so a new client is a new
 /// config and its GeoJSON file, never a change to a page or chart. See
-/// README.md, "Adding a government region".
+/// docs/regions.md, "Adding a government region".
 @immutable
 class RegionConfig {
   const RegionConfig({
