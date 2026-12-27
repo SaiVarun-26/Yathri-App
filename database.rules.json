@@ -27,6 +27,18 @@
             "$other": { ".validate": false }
           }
         },
+        "profile": {
+          ".validate": "auth.token.firebase.sign_in_provider !== 'anonymous' && newData.hasChildren(['uid', 'email', 'country', 'consent', 'createdAt', 'lastLogin'])",
+          "uid": { ".validate": "newData.val() === $uid" },
+          "displayName": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "email": { ".validate": "newData.val() === auth.token.email" },
+          "photoURL": { ".validate": "newData.isString() && newData.val().length <= 1000 && newData.val().matches(/^https:/)" },
+          "country": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z][A-Z]$/)" },
+          "consent": { ".validate": "newData.isBoolean()" },
+          "createdAt": { ".validate": "data.exists() ? newData.val() === data.val() : newData.val() === now" },
+          "lastLogin": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+          "$other": { ".validate": false }
+        },
         "$other": { ".validate": false }
       }
     },

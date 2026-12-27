@@ -104,6 +104,35 @@ check('own trip with route refused', false, write(citizen, '/users/u1/trips/t', 
 check("someone else's trip refused", false, write(citizen, '/users/u2/trips/t', own));
 check('delete own trips', true, write(citizen, '/users/u1/trips', null));
 check('officer cannot read a user', false, read(tamilNadu, '/users/u1'));
+
+console.log('Profiles');
+const stamp = { '.sv': 'timestamp' };
+const google = (uid, email) => ({ uid, provider: 'google.com', token: { email, firebase: { sign_in_provider: 'google.com' } } });
+const asha = google('u1', 'asha@example.com');
+const guest = { uid: 'u1', provider: 'anonymous', token: { firebase: { sign_in_provider: 'anonymous' } } };
+const profile = { uid: 'u1', displayName: 'Asha', email: 'asha@example.com', photoURL: 'https://example.com/a.jpg', country: 'IN', consent: false, createdAt: stamp, lastLogin: stamp };
+const mine = '/users/u1/profile';
+check('first sign-in creates a profile', true, write(asha, mine, profile));
+const { photoURL, displayName, ...bare } = profile;
+check('also without a photo or a name', true, write(asha, mine, bare));
+check('a guest has no profile', false, write(guest, mine, profile));
+check("someone else's profile refused", false, write(google('u2', 'asha@example.com'), mine, profile));
+check('another uid inside it refused', false, write(asha, mine, { ...profile, uid: 'u2' }));
+check('another email than their own refused', false, write(asha, mine, { ...profile, email: 'x@example.com' }));
+check('a made-up joining date refused', false, write(asha, mine, { ...profile, createdAt: now - 1e9 }));
+check('a phone number or anything else refused', false, write(asha, mine, { ...profile, phone: '1' }));
+check('a badly written country refused', false, write(asha, mine, { ...profile, country: 'India' }));
+const known = targaryen.database(rules, { users: { u1: { profile: { ...profile, createdAt: now - 1e9, lastLogin: now - 1e6 } } } }, now);
+const change = (who, value) => known.as(who).update(mine, value);
+check('the next sign-in updates it', true, change(asha, { displayName: 'Asha R', lastLogin: stamp, consent: true }));
+check('the joining date cannot change', false, change(asha, { createdAt: stamp }));
+check('changing the sharing choice alone', true, change(asha, { consent: true }));
+check('they read their own', true, known.as(asha).read(mine));
+check('another citizen cannot', false, known.as(google('u2', 'b@example.com')).read(mine));
+check('an officer cannot', false, known.as(tamilNadu).read(mine));
+check('nor can any officer list people', false, known.as(sriLanka).read('/users'));
+check('they delete everything of theirs', true, known.as(asha).write('/users/u1', null));
+
 check('citizen reads offers', true, read(citizen, '/offers'));
 check('nobody writes offers from an app', false, write(tamilNadu, '/offers/x', { title: 'a' }));
 
