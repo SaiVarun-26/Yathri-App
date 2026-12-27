@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/common_widgets.dart';
-import '../../../core/widgets/soft_card.dart';
+import '../../../core/widgets/panel.dart';
+import '../../auth/domain/user_profile.dart';
+import '../../auth/providers/auth_providers.dart';
 import '../../fuel/domain/fuel_profile.dart';
 import '../../fuel/presentation/vehicle_form.dart';
 import '../../fuel/providers/fuel_providers.dart';
+import '../../government/regions/regions.dart';
 import '../../settings/providers/settings_providers.dart';
 import '../../trips/providers/tracking_providers.dart';
 
+/// Three short questions after the first sign-in: what may be shared, which
+/// vehicle, and location.
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -19,104 +24,128 @@ class OnboardingScreen extends ConsumerStatefulWidget {
 }
 
 class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
-  final _page = PageController();
-  int _index = 0;
+  static const _steps = 3;
+  final _pages = PageController();
+  int _step = 0;
   bool _share = false;
+  String? _country;
   FuelProfile _vehicle = const FuelProfile();
   bool _busy = false;
 
   @override
   void dispose() {
-    _page.dispose();
+    _pages.dispose();
     super.dispose();
   }
 
-  Future<void> _finish() async {
+  Future<void> _finish({required bool detect}) async {
     setState(() => _busy = true);
-    // Completing onboarding swaps this screen out, after which `ref` is
-    // unusable. Resolve every notifier before the first await.
+    // Finishing swaps this screen out, after which `ref` is unusable. Resolve
+    // everything before the first await.
     final settings = ref.read(settingsProvider.notifier);
     final tracking = ref.read(trackingProvider.notifier);
     final fuel = ref.read(fuelProfileProvider.notifier);
+    final account = ref.read(accountProvider.notifier);
+    final country = _country;
+
     await fuel.save(_vehicle);
+    if (country != null) account.setCountry(country).ignore();
     await settings.completeOnboarding(share: _share);
     // Permission prompts come after the user has seen what they are agreeing to.
-    await tracking.enable();
+    if (detect) await tracking.enable();
   }
 
-  void _next() {
+  void _go(int step) {
     HapticFeedback.selectionClick();
     FocusScope.of(context).unfocus();
-    _page.nextPage(duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
+    setState(() => _step = step);
+    MediaQuery.disableAnimationsOf(context)
+        ? _pages.jumpToPage(step)
+        : _pages.animateToPage(step, duration: const Duration(milliseconds: 350), curve: Motion.curve);
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final pages = <Widget>[
-      const _Intro(
-        icon: Icons.route_rounded,
-        title: 'Your journeys,\nwritten for you',
-        body:
-            'FlowAtlas notices when you travel and keeps a diary of every trip, with costs, carbon and insights. There is never a start button to press.',
-      ),
-      const _Intro(
-        icon: Icons.shield_outlined,
-        title: 'Private by design',
-        body:
-            'Your routes and exact places stay on your phone. We never ask for your name or phone number. Only coarse areas, how you travelled, distance, duration, date and hour can be shared, and only if you say so.',
-      ),
-      _VehiclePage(onChanged: (p) => _vehicle = p),
-      _Consent(share: _share, onChanged: (v) => setState(() => _share = v)),
-      // Google Play requires this wording, on its own, right before Android
-      // asks for the permission.
-      const _Intro(
-        icon: Icons.my_location_rounded,
-        title: 'Location, even\nwhen closed',
-        body:
-            'FlowAtlas collects location data to notice your trips, record them in your diary and show them on a map, even when the app is closed or not in use.\n\nYour exact location stays on this phone. Android will ask for your permission next.',
-      ),
-    ];
+    final last = _step == _steps - 1;
+    final named = ref.watch(currentAccountProvider.select((a) => a != null && !a.isGuest));
+    final known = ref.watch(userProfileProvider).value?.country;
 
-    return Scaffold(
-      body: SafeArea(
-        child: ReadableWidth(
-          maxWidth: 560,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (left, _) {
+        if (!left && !_busy) _go(_step - 1);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: SafeArea(
+          child: ReadableWidth(
+            maxWidth: 520,
             child: Column(children: [
-              Expanded(
-                child: PageView(
-                  controller: _page,
-                  physics: const BouncingScrollPhysics(),
-                  onPageChanged: (i) => setState(() => _index = i),
-                  children: pages,
-                ),
-              ),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                for (var i = 0; i < pages.length; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: i == _index ? 26 : 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: i == _index ? AppColors.forest : AppColors.line,
-                      borderRadius: BorderRadius.circular(8),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gaps.s, Gaps.s, Gaps.page, 0),
+                child: Row(children: [
+                  // Holds its place on the first step, so nothing shifts.
+                  Visibility.maintain(
+                    visible: _step > 0,
+                    child: IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: _step == 0 || _busy ? null : () => _go(_step - 1),
                     ),
                   ),
-              ]),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _busy ? null : (_index == pages.length - 1 ? _finish : _next),
-                  child: _busy
-                      ? const SizedBox(
-                          width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                      : Text(_index == pages.length - 1 ? 'Allow location and start' : 'Continue',
-                          style: theme.textTheme.labelLarge?.copyWith(color: AppColors.naturalWhite)),
+                  const SizedBox(width: Gaps.s),
+                  Expanded(
+                    child: Semantics(
+                      label: 'Step ${_step + 1} of $_steps',
+                      child: Row(children: [
+                        for (var i = 0; i < _steps; i++) ...[
+                          if (i > 0) const SizedBox(width: 6),
+                          Expanded(
+                            child: AnimatedContainer(
+                              duration: Motion.normal,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: i <= _step ? AppColors.accent : AppColors.well,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+              Expanded(
+                child: PageView(
+                  controller: _pages,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    _Sharing(
+                      share: _share,
+                      onShare: (v) => setState(() => _share = v),
+                      // Only an account has somewhere to keep it.
+                      country: named ? _country ?? known ?? Countries.suggestion() : null,
+                      onCountry: (c) => setState(() => _country = c),
+                    ),
+                    _Vehicle(onChanged: (p) => _vehicle = p),
+                    const _Location(),
+                  ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.m, Gaps.page, Gaps.l),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : last
+                            ? () => _finish(detect: true)
+                            : () => _go(_step + 1),
+                    child: BusyLabel(last ? 'Allow location' : 'Continue', busy: _busy),
+                  ),
+                  if (last) TextButton(onPressed: _busy ? null : () => _finish(detect: false), child: const Text('Not now')),
+                ]),
               ),
             ]),
           ),
@@ -126,119 +155,150 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   }
 }
 
-class _Intro extends StatelessWidget {
-  const _Intro({required this.icon, required this.title, required this.body});
-  final IconData icon;
+class _Step extends StatelessWidget {
+  const _Step({required this.title, required this.intro, required this.children});
   final String title;
-  final String body;
+  final String intro;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // Centred when it fits, scrollable on small phones and at large fonts.
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: box.maxHeight),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 84,
-              height: 84,
-              decoration: BoxDecoration(color: AppColors.forestSoft, borderRadius: BorderRadius.circular(28)),
-              child: Icon(icon, size: 42, color: AppColors.forest),
-            ),
-            const SizedBox(height: 32),
-            Text(title, style: theme.textTheme.displaySmall),
-            const SizedBox(height: 16),
-            Text(body, style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.inkMuted)),
-            const SizedBox(height: 16),
-          ]),
-        ),
-      ),
+    final text = Theme.of(context).textTheme;
+    return ListView(
+      primary: false,
+      padding: const EdgeInsets.fromLTRB(Gaps.page, Gaps.xl, Gaps.page, Gaps.l),
+      children: [
+        Semantics(header: true, child: Text(title, style: text.headlineLarge)),
+        const SizedBox(height: Gaps.m),
+        Text(intro, style: text.bodyLarge?.copyWith(color: AppColors.muted)),
+        const SizedBox(height: Gaps.xl),
+        ...children,
+      ],
     );
   }
+}
+
+class _Sharing extends StatelessWidget {
+  const _Sharing({required this.share, required this.onShare, required this.country, required this.onCountry});
+  final bool share;
+  final ValueChanged<bool> onShare;
+
+  /// Null when it is not asked for.
+  final String? country;
+  final ValueChanged<String> onCountry;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return _Step(
+      title: 'Private by design',
+      intro: 'Your routes and exact places stay on this phone, always. You can choose to help plan better roads and '
+          'transport with anonymous summaries.',
+      children: [
+        PanelList(children: [
+          SwitchRow(
+            title: 'Share anonymous summaries',
+            subtitle: 'Off unless you turn it on. You can change this any time.',
+            value: share,
+            onChanged: onShare,
+          ),
+        ]),
+        const SizedBox(height: Gaps.xl),
+        Text('What a summary contains', style: text.titleMedium),
+        const SizedBox(height: Gaps.s),
+        for (final fact in const [
+          'Start and end area, about 1 km wide',
+          'How you travelled',
+          'Distance and duration, rounded',
+          'Date and hour, never the exact time',
+        ])
+          _Point(Icons.check_rounded, fact),
+        const SizedBox(height: Gaps.l),
+        Text('What it never contains', style: text.titleMedium),
+        const SizedBox(height: Gaps.s),
+        for (final fact in const ['Your name, email or any ID', 'Your route or exact location'])
+          _Point(Icons.close_rounded, fact),
+        const SizedBox(height: Gaps.l),
+        Text(
+          'Each summary goes only to the government of the region you travelled in: ${Regions.names}. Trips anywhere '
+          'else are not sent.',
+          style: text.bodySmall,
+        ),
+        if (country case final country?) ...[
+          const SizedBox(height: Gaps.xl),
+          Text('Your country', style: text.titleMedium),
+          const SizedBox(height: Gaps.m),
+          Wrap(spacing: Gaps.s, runSpacing: Gaps.s, children: [
+            for (final MapEntry(key: code, value: name) in Countries.names.entries)
+              ChoiceChip(label: Text(name), selected: code == country, onSelected: (_) => onCountry(code)),
+          ]),
+        ],
+      ],
+    );
+  }
+}
+
+class _Point extends StatelessWidget {
+  const _Point(this.icon, this.text);
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 20, color: icon == Icons.close_rounded ? AppColors.muted : AppColors.accent),
+          const SizedBox(width: Gaps.m),
+          Expanded(child: Text(text, style: Theme.of(context).textTheme.bodyMedium)),
+        ]),
+      );
 }
 
 /// Asks about the user's vehicle so fuel cost is worked out from their own
-/// mileage and the current petrol price.
-class _VehiclePage extends StatelessWidget {
-  const _VehiclePage({required this.onChanged});
+/// mileage and the current fuel price.
+class _Vehicle extends ConsumerWidget {
+  const _Vehicle({required this.onChanged});
   final ValueChanged<FuelProfile> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SizedBox(height: 24),
-        Text('Your vehicle', style: theme.textTheme.displaySmall),
-        const SizedBox(height: 12),
-        Text(
-          'This lets FlowAtlas work out your petrol cost in two simple steps:',
-          style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.inkMuted),
-        ),
-        const SizedBox(height: 10),
-        Text('Fuel used = distance ÷ mileage', style: theme.textTheme.titleMedium),
-        Text('Fuel cost = fuel used × petrol price', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 22),
-        SoftCard(child: VehicleForm(initial: const FuelProfile(), onChanged: onChanged)),
-        const SizedBox(height: 12),
-        Text('Not sure? The usual figures are filled in. You can change them any time in Insights.',
-            style: theme.textTheme.bodySmall),
-      ]),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => _Step(
+        title: 'Your vehicle',
+        intro: 'FlowAtlas works out what each trip costs in fuel: distance ÷ mileage × price. The usual figures are '
+            'filled in, and you can change them later in Settings.',
+        children: [VehicleForm(initial: ref.read(fuelProfileValueProvider), onChanged: onChanged)],
+      );
 }
 
-class _Consent extends StatelessWidget {
-  const _Consent({required this.share, required this.onChanged});
-  final bool share;
-  final ValueChanged<bool> onChanged;
+/// Google Play requires the first paragraph, in these words, on its own screen
+/// right before Android asks for the permission.
+class _Location extends StatelessWidget {
+  const _Location();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SizedBox(height: 24),
-        Text('Help plan better roads', style: theme.textTheme.displaySmall),
-        const SizedBox(height: 12),
-        Text(
-          'You can contribute anonymous trip summaries so the government of the region you travel in can plan buses, roads and parking. This is optional and off by default.',
-          style: theme.textTheme.bodyLarge?.copyWith(color: AppColors.inkMuted),
-        ),
-        const SizedBox(height: 24),
-        SoftCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('If you turn it on, only this is sent', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            for (final t in const [
-              'Start and end area (about 1 km wide)',
-              'Mode of transport',
-              'Distance and duration, rounded',
-              'Date and hour of travel',
-            ])
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(children: [
-                  const Icon(Icons.check_rounded, size: 18, color: AppColors.forest),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(t)),
-                ]),
-              ),
-            const Divider(height: 28),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: share,
-              title: const Text('Share anonymous summaries'),
-              onChanged: onChanged,
+  Widget build(BuildContext context) => const _Step(
+        title: 'Location, even when closed',
+        intro: 'FlowAtlas collects location data to notice your trips, record them in your diary and show them on a map, '
+            'even when the app is closed or not in use.',
+        children: [
+          PanelList(inset: PanelRow.iconInset, children: [
+            PanelRow(
+              icon: Icons.my_location_rounded,
+              title: 'Location',
+              subtitle: 'Choose "Allow all the time", so trips are noticed while your phone is in your pocket.',
+            ),
+            PanelRow(
+              icon: Icons.notifications_none_rounded,
+              title: 'Notifications',
+              subtitle: 'Android shows a small one while detection is on.',
+            ),
+            PanelRow(
+              icon: Icons.battery_charging_full_rounded,
+              title: 'Battery',
+              subtitle: 'Lets detection keep running. It uses little power while you are not travelling.',
             ),
           ]),
-        ),
-      ]),
-    );
-  }
+          SizedBox(height: Gaps.l),
+          Text('Your exact location stays on this phone.'),
+        ],
+      );
 }

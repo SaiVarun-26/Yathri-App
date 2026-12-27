@@ -1,6 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import 'sheet.dart';
+
+/// The name of a page, with anything that belongs beside it.
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.title, {super.key, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(children: [
+          Expanded(
+            child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.headlineLarge)),
+          ),
+          ?trailing,
+        ]),
+      );
+}
 
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.title, {super.key, this.trailing});
@@ -8,19 +28,13 @@ class SectionHeader extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 28, 4, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-          ),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: Gaps.xxl, bottom: Gaps.m),
+        child: Row(children: [
+          Expanded(child: Semantics(header: true, child: Text(title, style: Theme.of(context).textTheme.titleLarge))),
           ?trailing,
-        ],
-      ),
-    );
-  }
+        ]),
+      );
 }
 
 /// A help button that explains the figures around it in everyday words.
@@ -33,36 +47,23 @@ class MeaningsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
         tooltip: 'What these figures mean',
-        icon: const Icon(Icons.help_outline_rounded, color: AppColors.inkMuted),
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          showDragHandle: true,
-          isScrollControlled: true,
-          builder: _sheet,
+        icon: const Icon(Icons.help_outline_rounded, size: 22, color: AppColors.muted),
+        onPressed: () => showAppSheet<void>(
+          context,
+          title: 'What these figures mean',
+          builder: (context) {
+            final text = Theme.of(context).textTheme;
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final MapEntry(key: name, value: meaning) in meanings.entries) ...[
+                Text(name, style: text.titleMedium),
+                const SizedBox(height: 2),
+                Text(meaning, style: text.bodyMedium?.copyWith(color: AppColors.muted)),
+                const SizedBox(height: Gaps.l),
+              ],
+            ]);
+          },
         ),
       );
-
-  Widget _sheet(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('What these figures mean', style: theme.textTheme.titleLarge),
-            for (final MapEntry(key: name, value: meaning) in meanings.entries) ...[
-              const SizedBox(height: 16),
-              Text(name, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 2),
-              Text(meaning, style: theme.textTheme.bodyMedium),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// One line that shrinks a little rather than breaking, for figures such as
@@ -80,151 +81,95 @@ class FitText extends StatelessWidget {
       );
 }
 
-class StatTile extends StatelessWidget {
-  const StatTile({
-    super.key,
-    required this.value,
-    required this.label,
-    this.accent,
-  });
+/// A figure over its name.
+class Figure extends StatelessWidget {
+  const Figure({super.key, required this.value, required this.label, this.color});
   final String value;
   final String label;
-  final Color? accent;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // The gap keeps it clear of the figure beside it.
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FitText(
-            value,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: accent ?? AppColors.forest,
-              fontSize: 22,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(label, style: theme.textTheme.bodySmall),
-        ],
-      ),
+    final text = Theme.of(context).textTheme;
+    return MergeSemantics(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        FitText(value, style: text.headlineSmall?.copyWith(color: color)),
+        const SizedBox(height: 2),
+        Text(label, style: text.bodySmall),
+      ]),
     );
   }
 }
 
-/// Facts in a grid, two per row: a big number over a small label.
-/// [tiles] are (value, label) pairs. Put it inside a card.
-class StatGrid extends StatelessWidget {
-  const StatGrid({super.key, required this.tiles, this.rowGap = 20});
-  final List<(String, String)> tiles;
-  final double rowGap;
+/// Figures in a grid, a (value, label) pair in each place. The columns become
+/// fewer when large text needs the room.
+class FigureGrid extends StatelessWidget {
+  const FigureGrid({super.key, required this.figures, this.columns = 2});
+  final List<(String, String)> figures;
+  final int columns;
 
   @override
   Widget build(BuildContext context) {
-    // Two columns of double-size text no longer fit on a phone.
     final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    if (scale > 1.6 && MediaQuery.sizeOf(context).width < 500) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < tiles.length; i++) ...[
-            if (i > 0) SizedBox(height: rowGap),
-            StatTile(value: tiles[i].$1, label: tiles[i].$2),
-          ],
-        ],
-      );
-    }
-
-    final rows = <Widget>[];
-    for (var i = 0; i < tiles.length; i += 2) {
-      final left = tiles[i];
-      final right = i + 1 < tiles.length ? tiles[i + 1] : null;
-      if (rows.isNotEmpty) rows.add(SizedBox(height: rowGap));
-      rows.add(
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    final narrow = MediaQuery.sizeOf(context).width < 500;
+    final across = narrow && scale > 1.6 ? 1 : narrow && scale > 1.25 ? columns.clamp(1, 2) : columns;
+    return Column(children: [
+      for (var i = 0; i < figures.length; i += across) ...[
+        if (i > 0) const SizedBox(height: 20),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var c = i; c < i + across; c++) ...[
+            if (c > i) const SizedBox(width: Gaps.l),
             Expanded(
-              child: StatTile(value: left.$1, label: left.$2),
-            ),
-            Expanded(
-              child: right == null
-                  ? const SizedBox.shrink()
-                  : StatTile(value: right.$1, label: right.$2),
+              child: c < figures.length ? Figure(value: figures[c].$1, label: figures[c].$2) : const SizedBox.shrink(),
             ),
           ],
-        ),
-      );
-    }
-    return Column(children: rows);
+        ]),
+      ],
+    ]);
   }
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
+  const EmptyState({super.key, required this.icon, required this.title, required this.message, this.action});
   final IconData icon;
   final String title;
   final String message;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: const BoxDecoration(
-              color: AppColors.forestSoft,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: AppColors.forest, size: 34),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            title,
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            message,
-            style: theme.textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-        ],
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Gaps.xl, vertical: Gaps.xxl),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, color: AppColors.faint, size: 36),
+            const SizedBox(height: Gaps.l),
+            Text(title, style: text.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            Text(message, style: text.bodyMedium?.copyWith(color: AppColors.muted), textAlign: TextAlign.center),
+            if (action != null) ...[const SizedBox(height: Gaps.l), action!],
+          ]),
+        ),
       ),
     );
   }
 }
 
 /// Keeps lines readable on tablets, foldables and landscape phones instead of
-/// stretching cards across the whole screen.
+/// stretching panels across the whole screen.
 class ReadableWidth extends StatelessWidget {
-  const ReadableWidth({super.key, required this.child, this.maxWidth = 720});
+  const ReadableWidth({super.key, required this.child, this.maxWidth = 680});
   final Widget child;
   final double maxWidth;
 
   @override
   Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: child,
-    ),
-  );
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
+      );
 }
 
 /// One line of chips that scrolls sideways. Its height follows the font size,
@@ -236,52 +181,72 @@ class ChipStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    // Keeps its sideways position apart from the page's saved scroll position.
-    key: const PageStorageKey('chips'),
-    scrollDirection: Axis.horizontal,
-    physics: const BouncingScrollPhysics(),
-    padding: padding,
-    child: Row(
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          children[i],
-        ],
-      ],
-    ),
-  );
+        // Keeps its sideways position apart from the page's saved scroll position.
+        key: const PageStorageKey('chips'),
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: Row(children: [
+          for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(width: Gaps.s), children[i]],
+        ]),
+      );
 }
 
-/// Small coloured pill.
-class Pill extends StatelessWidget {
-  const Pill(
-    this.text, {
-    super.key,
-    this.color = AppColors.forest,
-    this.background = AppColors.forestSoft,
-  });
-  final String text;
+/// A word or two about the thing beside it.
+class Tag extends StatelessWidget {
+  const Tag(this.label, {super.key, this.color = AppColors.muted, this.background = AppColors.well});
+  const Tag.warning(this.label, {super.key})
+      : color = AppColors.warningText,
+        background = AppColors.warningSoft;
+  final String label;
   final Color color;
   final Color background;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(6)),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color, fontFeatures: AppTheme.figures),
         ),
-      ),
-    );
-  }
+      );
+}
+
+/// How far along something is. Moves to a new value instead of jumping.
+class ProgressBar extends StatelessWidget {
+  const ProgressBar(this.value, {super.key, this.color = AppColors.accent, this.height = 6});
+  final double value;
+  final Color color;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(end: value),
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : Motion.slow,
+        curve: Motion.curve,
+        builder: (_, v, _) => LinearProgressIndicator(
+          value: v,
+          minHeight: height,
+          color: color,
+          borderRadius: BorderRadius.circular(height / 2),
+        ),
+      );
+}
+
+/// The label of a button, or a spinner while it works.
+class BusyLabel extends StatelessWidget {
+  const BusyLabel(this.label, {super.key, required this.busy, this.color = AppColors.muted});
+  final String label;
+  final bool busy;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => busy
+      ? SizedBox.square(
+          dimension: 20,
+          child: CircularProgressIndicator(strokeWidth: 2.2, color: color, semanticsLabel: label),
+        )
+      : Text(label, textAlign: TextAlign.center);
 }

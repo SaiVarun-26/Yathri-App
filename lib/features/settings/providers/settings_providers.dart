@@ -23,6 +23,9 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
         consentSinceMs: share ? _now : null,
       ));
 
+  /// Back to how the app is on a new phone.
+  Future<void> reset() => _update((_) => const AppSettings());
+
   Future<void> setTracking(bool value) => _update((s) => s.copyWith(trackingEnabled: value));
 
   /// Consent applies from now on; it is never retroactive.

@@ -52,10 +52,10 @@ AnonymousTripSummary summary({
     );
 
 /// A trip whose exact values all differ from their rounded ones.
-Trip trip({bool shared = false, DateTime? start, Zone? from, Zone? to}) {
+Trip trip({String id = 'trip-id-1', bool shared = false, DateTime? start, Zone? from, Zone? to}) {
   final began = start ?? DateTime.utc(2026, 12, 27, 3, 47, 12); // 9:17:12 am in India
   return Trip(
-    id: 'trip-id-1',
+    id: id,
     startTime: began,
     endTime: began.add(const Duration(minutes: 22, seconds: 40)),
     mode: TransportMode.bus,

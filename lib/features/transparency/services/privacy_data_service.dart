@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../../auth/domain/user_profile.dart';
 import '../../fuel/data/fuel_repository.dart';
 import '../../places/data/places_repository.dart';
 import '../../reminders/data/commute_snapshot_store.dart';
@@ -35,8 +36,9 @@ class PrivacyDataService {
   final Future<void> Function() _discardCurrentTrip;
 
   /// Writes everything the app holds about the user to one JSON file and
-  /// returns it, ready to share or save.
-  Future<File> exportAll() async {
+  /// returns it, ready to share or save. [profile] is what the cloud holds
+  /// about a signed-in person.
+  Future<File> exportAll({UserProfile? profile}) async {
     await _clearExports();
     final trips = await _trips.loadAll();
     final logs = await _transparency.load();
@@ -48,6 +50,17 @@ class PrivacyDataService {
     final data = {
       'exportedAt': DateTime.now().toIso8601String(),
       'about': 'Everything FlowAtlas stores about you. Routes are included here and stay on your phone otherwise.',
+      if (profile != null)
+        'account': {
+          'uid': profile.uid,
+          'displayName': profile.displayName,
+          'email': profile.email,
+          'photoURL': profile.photoUrl,
+          'country': profile.country,
+          'consent': profile.consent,
+          'createdAt': profile.createdAt.toIso8601String(),
+          'lastLogin': profile.lastLogin.toIso8601String(),
+        },
       'trips': trips.map((t) => TripDto.fromDomain(t).toLocalJson()).toList(),
       'placeNames': places.labels,
       'modeCorrections': corrections.map((c) => c.toJson()).toList(),

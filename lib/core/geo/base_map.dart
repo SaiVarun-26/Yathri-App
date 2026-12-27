@@ -18,11 +18,14 @@ abstract final class BaseMap {
   @visibleForTesting
   static bool online = true;
 
-  static TileLayer tiles({required String packageName}) => TileLayer(
-        urlTemplate: _url,
-        userAgentPackageName: packageName,
-        maxNativeZoom: 19,
-      );
+  static Widget tiles({required String packageName}) => !online
+      ? const SizedBox.shrink()
+      : TileLayer(
+          urlTemplate: _url,
+          userAgentPackageName: packageName,
+          maxNativeZoom: 19,
+          tileDisplay: const TileDisplay.fadeIn(duration: Duration(milliseconds: 180)),
+        );
 
   /// Greyed-out tiles, so data drawn on top is the only colour on the map.
   static Widget mutedTiles({required String packageName}) => !online

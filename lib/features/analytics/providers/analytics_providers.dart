@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../alerts/data/firebase_alerts_repository.dart';
@@ -35,9 +36,12 @@ final nowProvider = Provider<DateTime>(
   (ref) => ref.watch(clockProvider).value ?? DateTime.now(),
 );
 
+/// Today at midnight. For everything that changes from day to day and not from
+/// minute to minute, so that it is worked out once a day.
+final dayProvider = Provider<DateTime>((ref) => ref.watch(nowProvider.select(DateRanges.startOfDay)));
+
 final todaysTripsProvider = Provider<List<Trip>>((ref) {
-  final now = ref.watch(nowProvider);
-  final start = DateRanges.startOfDay(now);
+  final start = ref.watch(dayProvider);
   return DateRanges.within(
     ref.watch(tripListProvider),
     start,
@@ -55,6 +59,16 @@ final homeSummaryProvider = Provider<HomeSummary>(
     streakDays: ref.watch(rewardsProvider).streakDays,
   ),
 );
+
+/// Distance on each day of this week, Monday first, in kilometres.
+final weekDistancesProvider = Provider<List<double>>((ref) {
+  final monday = DateRanges.startOfWeek(ref.watch(dayProvider));
+  final km = List.filled(7, 0.0);
+  for (final t in DateRanges.within(ref.watch(tripListProvider), monday, DateTime(monday.year, monday.month, monday.day + 7))) {
+    km[t.startTime.weekday - DateTime.monday] += t.distanceKm;
+  }
+  return km;
+});
 
 /// Fuel used and spent for today, this week, month, year and all time.
 final fuelSummaryProvider = Provider<FuelSummary>(
@@ -108,7 +122,7 @@ final travelAnalyticsProvider = Provider<TravelAnalytics>(
 final rewardsProvider = Provider<RewardsState>(
   (ref) => RewardsEngine.evaluate(
     ref.watch(tripListProvider),
-    now: ref.watch(nowProvider),
+    now: ref.watch(dayProvider),
   ),
 );
 
@@ -117,24 +131,29 @@ final goalProgressProvider = Provider<List<GoalProgress>>(
     ref.watch(tripListProvider),
     ref.watch(goalsValueProvider),
     ref.watch(fuelProfileValueProvider),
-    ref.watch(nowProvider),
+    ref.watch(dayProvider),
   ),
 );
 
-final remindersProvider = Provider<List<SmartReminder>>((ref) {
-  final namer = ref.watch(placeNamerProvider);
-  return SmartReminderEngine.remindersFor(
-    ref.watch(tripListProvider),
-    ref.watch(nowProvider),
-    nameOf: namer.name,
-  );
-});
+final remindersProvider = NotifierProvider<_Reminders, List<SmartReminder>>(_Reminders.new);
+
+/// Looks every minute, but only speaks up when a reminder comes or goes.
+class _Reminders extends Notifier<List<SmartReminder>> {
+  @override
+  bool updateShouldNotify(List<SmartReminder> previous, List<SmartReminder> next) => !listEquals(previous, next);
+
+  @override
+  List<SmartReminder> build() {
+    final namer = ref.watch(placeNamerProvider);
+    return SmartReminderEngine.remindersFor(ref.watch(tripListProvider), ref.watch(nowProvider), nameOf: namer.name);
+  }
+}
 
 /// Shareable recap of the current week.
 final weeklyMilestoneProvider = Provider<MilestoneCard?>(
   (ref) => MilestoneGenerator.weekly(
     ref.watch(tripListProvider),
-    ref.watch(nowProvider),
+    ref.watch(dayProvider),
     ref.watch(fuelProfileValueProvider),
   ),
 );

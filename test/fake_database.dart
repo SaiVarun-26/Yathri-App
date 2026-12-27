@@ -145,6 +145,13 @@ class _Ref extends _Query implements DatabaseReference {
   Future<void> set(Object? value) async => db.write(_path, value);
 
   @override
+  Future<void> update(Map<String, Object?> value) async {
+    for (final MapEntry(:key, :value) in value.entries) {
+      db.write('$_path/$key', value);
+    }
+  }
+
+  @override
   Future<void> remove() async => db.write(_path, null);
 }
 

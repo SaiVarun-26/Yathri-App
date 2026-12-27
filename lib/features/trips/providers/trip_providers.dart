@@ -46,6 +46,10 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
   Future<List<Trip>> build() async {
     final repo = ref.watch(tripRepositoryProvider);
     ref.onDispose(() => _connectionSub?.cancel());
+    // A new sign-in brings back that account's trips, and backs up these.
+    ref.listen(authSessionProvider.select((s) => s.value?.cloudUid), (before, uid) {
+      if (uid != null && uid != before) unawaited(_syncWhenOnline());
+    });
 
     final local = await repo.loadAll();
     unawaited(_postLoad());
@@ -63,7 +67,7 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
     });
   }
 
-  /// Resolves the anonymous session, retrying sign-in if the first attempt
+  /// Resolves the session behind the backup, retrying sign-in if the first attempt
   /// happened offline.
   Future<AuthSession?> _ensureAuth({bool retry = false}) async {
     try {
@@ -127,6 +131,7 @@ class TripsNotifier extends AsyncNotifier<List<Trip>> {
   Future<void> retryPendingShares() async {
     final settings = await _settings();
     if (settings == null || !settings.shareAnonymously) return;
+    if (!((await _ensureAuth())?.cloud ?? false)) return;
     final since = settings.consentSinceMs ?? 0;
     final candidates = (state.value ?? const <Trip>[])
         .where((t) => !t.sharedWithGovernment && t.startTime.millisecondsSinceEpoch >= since)

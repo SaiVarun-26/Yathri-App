@@ -1,8 +1,7 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/firebase/anonymous_link.dart';
 import '../../../core/firebase/firebase_bootstrap.dart';
 import '../../fuel/data/fuel_repository.dart';
 import '../../settings/data/settings_repository.dart';
@@ -32,9 +31,9 @@ class BackgroundSharing {
 
   static Future<GovTripUploader?> _firebase() async {
     if (!await FirebaseBootstrap.init()) return null; // not configured
-    // The first anonymous sign-in happens in the app, with the user present.
-    if (FirebaseAuth.instance.currentUser == null) return null;
-    return FirebaseGovTripUploader(FirebaseDatabase.instance);
+    // The anonymous session is started in the app, with the user present.
+    final db = await AnonymousLink.open(start: false);
+    return db == null ? null : FirebaseGovTripUploader(db);
   }
 
   /// How long the app gets to collect a finished trip before the service

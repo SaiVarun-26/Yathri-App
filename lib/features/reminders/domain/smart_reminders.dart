@@ -43,6 +43,13 @@ class SmartReminder {
   final ReminderKind kind;
   final String title;
   final String body;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SmartReminder && other.kind == kind && other.title == title && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(kind, title, body);
 }
 
 abstract final class SmartReminderEngine {

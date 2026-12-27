@@ -74,6 +74,12 @@ class FuelProfile {
   /// L, kg or kWh, for labels.
   String get fuelUnit => fuelType.unit;
 
+  /// In a few words, such as "Car and bike, petrol".
+  String get summary => vehicleType == VehicleType.none
+      ? vehicleType.label
+      : '${vehicleType == VehicleType.both ? 'Car and bike' : vehicleType.label}, '
+          '${fuelType == FuelType.cng ? fuelType.label : fuelType.label.toLowerCase()}';
+
   FuelProfile copyWith({
     VehicleType? vehicleType,
     FuelType? fuelType,

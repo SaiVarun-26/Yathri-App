@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../analytics/providers/analytics_providers.dart';
+import '../../fuel/providers/fuel_providers.dart';
 import '../../places/providers/places_providers.dart';
 import '../../trips/domain/trip.dart';
 import '../../trips/providers/trip_providers.dart';
 import '../domain/diary_filter.dart';
+import '../domain/diary_page.dart';
 
 class DiaryFilterNotifier extends Notifier<DiaryFilter> {
   @override
@@ -41,7 +43,7 @@ final diaryQueryProvider = NotifierProvider<DiaryQueryNotifier, String>(
 final diaryTripsProvider = Provider<List<Trip>>((ref) {
   final filtered = ref
       .watch(diaryFilterProvider)
-      .apply(ref.watch(tripListProvider), ref.watch(nowProvider));
+      .apply(ref.watch(tripListProvider), ref.watch(dayProvider));
   final query = ref.watch(diaryQueryProvider).trim().toLowerCase();
   if (query.isEmpty) return filtered;
   final namer = ref.watch(placeNamerProvider);
@@ -51,3 +53,8 @@ final diaryTripsProvider = Provider<List<Trip>>((ref) {
     return namer.name(t.destinationZone).toLowerCase().contains(query);
   }).toList();
 });
+
+/// The same trips, laid out by month and day.
+final diaryPageProvider = Provider<List<DiaryEntry>>(
+  (ref) => DiaryEntry.of(ref.watch(diaryTripsProvider), ref.watch(fuelProfileValueProvider)),
+);

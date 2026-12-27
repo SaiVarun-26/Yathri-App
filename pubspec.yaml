@@ -38,6 +38,11 @@ dependencies:
   firebase_core: ^5.1.0
   firebase_auth: ^7.0.1
   firebase_database: ^13.0.1
+  # Google Sign-In for the citizen app. Only its Android part: the usual
+  # google_sign_in package would also load Google's script on the Government
+  # portal, where nobody signs in with Google.
+  google_sign_in_android: ^7.2.19
+  google_sign_in_platform_interface: ^3.1.0
   flutter_map: ^8.3.2
   latlong2: ^0.9.1
   geolocator: ^14.1.2

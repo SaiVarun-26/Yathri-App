@@ -17,6 +17,13 @@ class Insight {
   final InsightKind kind;
   final String title;
   final String body;
+
+  // The same advice worked out again is no news to the page showing it.
+  @override
+  bool operator ==(Object other) => other is Insight && other.kind == kind && other.title == title && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(kind, title, body);
 }
 
 /// Chooses the single most useful thing to tell the user right now.
