@@ -34,16 +34,59 @@
   <meta name="twitter:image" content="https://flowatlas-live.vercel.app/og-image.jpg">
   <meta name="twitter:image:alt" content="The FlowAtlas portal showing a map of Tamil Nadu with the busiest areas in colour and the day's figures beside it">
 
+  <!-- Describes the portal to search engines in a form they read directly. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://flowatlas-live.vercel.app/#website",
+        "url": "https://flowatlas-live.vercel.app/",
+        "name": "FlowAtlas Government Portal",
+        "description": "Anonymous mobility analytics for transport planning.",
+        "inLanguage": "en",
+        "publisher": { "@id": "https://flowatlas-live.vercel.app/#publisher" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://flowatlas-live.vercel.app/#publisher",
+        "name": "Team TechTactix"
+      },
+      {
+        "@type": "WebApplication",
+        "name": "FlowAtlas Government Portal",
+        "url": "https://flowatlas-live.vercel.app/",
+        "applicationCategory": "GovernmentApplication",
+        "operatingSystem": "Any device with a web browser",
+        "browserRequirements": "Requires JavaScript",
+        "description": "Shows transport officers where trips start and end, peak hours, average speeds and the share of each transport mode for their own region, from anonymous trip summaries sent by phones."
+      }
+    ]
+  }
+  </script>
+
   <style>
     body { margin: 0; background: #F3F4F1; }
     #loading {
       position: fixed; inset: 0; display: grid; place-items: center;
+      padding: 24px; text-align: center;
       font: 500 14px system-ui, sans-serif; color: #5A6456;
     }
+    #loading h1 { margin: 0 0 8px; font-size: 22px; color: #2F5D3A; }
+    #loading p { margin: 0; max-width: 560px; line-height: 1.5; }
   </style>
 </head>
 <body>
-  <div id="loading">Loading the portal…</div>
+  <div id="loading">
+    <main>
+      <h1>FlowAtlas Government Portal</h1>
+      <p>FlowAtlas turns anonymous trip summaries from phones into a picture of how a region moves. Transport officers sign in to see where trips start and end, peak hours, average speeds and the share of each mode for their own region. No person, route or exact place is ever shown.</p>
+    </main>
+  </div>
+  <noscript>
+    <p>The FlowAtlas portal needs JavaScript to run. Please turn it on in your browser.</p>
+  </noscript>
   <script>
     window.addEventListener('flutter-first-frame', () => document.getElementById('loading')?.remove());
   </script>
