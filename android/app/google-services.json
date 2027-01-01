@@ -13,7 +13,20 @@
           "package_name": "in.yathri.yathri"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "744169210034-s15ofdku5g89imbkvhaae1vdjpnv2n1h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "in.yathri.yathri",
+            "certificate_hash": "3344df0c3a18fc9c7b81ab7ee6cd8c066b130eb8"
+          }
+        },
+        {
+          "client_id": "744169210034-5livjgh3v2qarv5jr6pjirc2h2i4970j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCzs6QQ3T4wBt6bXqvToVBBJEIw7Ad01Wk"
@@ -21,7 +34,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "744169210034-5livjgh3v2qarv5jr6pjirc2h2i4970j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
