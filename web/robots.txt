@@ -1,0 +1,5 @@
+# Search engines may list the FlowAtlas Government Portal and follow its links.
+User-agent: *
+Allow: /
+
+Sitemap: https://flowatlas-live.vercel.app/sitemap.xml
